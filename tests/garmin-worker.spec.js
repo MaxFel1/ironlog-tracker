@@ -630,3 +630,60 @@ test('Cloudflare Worker supports Garmin 2026 DI OAuth2 tokens and auto-refreshes
   expect(refreshCalls).toBe(1);
   expect(apiAuthSeen).toBe(`Bearer ${freshJwt}`);
 });
+
+test('App E2E: lets user fill missing weights on synced Garmin training (with "↓ alle") and feeds next workout export', async ({page}) => {
+  await page.addInitScript(() => localStorage.clear());
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: /Beispielplan ausprobieren/ }).click();
+
+  // Seed a Garmin-synced strength training without weights (typical when FR245M Edit Weight was off)
+  await page.evaluate(() => {
+    state.workoutHistory.push({
+      date: '2026-11-29',
+      timestamp: Date.now(),
+      dayCode: 'UA',
+      dayName: 'Upper A — Push-Fokus',
+      format: 'standard',
+      exercises: [
+        { id: 'ua1', name: 'Bankdrücken Langhantel', sets: [{ r: 8 }, { r: 8 }, { r: 7 }] }
+      ],
+      garmin: { source: 'Garmin Connect Sync', activityId: '777123', durationSec: 2400, calories: 260, avgHR: 132, maxHR: 161, totalSets: 3 }
+    });
+    saveState();
+    navigateTo('progress');
+    openDayDetail('2026-11-29');
+  });
+
+  await expect(page.locator('#dayDetailModal.active')).toBeVisible();
+  await page.getByRole('button', { name: /Gewichte nachtragen/ }).click();
+  await expect(page.locator('#editHistoryModal.active')).toBeVisible();
+
+  // Enter 80 kg in set 1 and copy down to all sets with "↓ alle"
+  const set1Weight = page.locator('#editHistBody .hist-edit-row[data-ei="0"][data-si="0"] input[data-hfield="w"]');
+  await set1Weight.fill('80');
+  await page.locator('#editHistBody').getByRole('button', { name: '↓ alle' }).click();
+
+  // Verify set 2 and set 3 received 80
+  await expect(page.locator('#editHistBody .hist-edit-row[data-ei="0"][data-si="1"] input[data-hfield="w"]')).toHaveValue('80');
+  await expect(page.locator('#editHistBody .hist-edit-row[data-ei="0"][data-si="2"] input[data-hfield="w"]')).toHaveValue('80');
+
+  await page.locator('#saveHistEditBtn').click();
+  await expect(page.locator('#editHistoryModal')).not.toHaveClass(/active/);
+
+  // History updated + Day Detail now shows total volume (80 * (8+8+7) = 1840 kg)
+  const history = await readHistory(page);
+  expect(history[0].exercises[0].sets).toEqual([{ w: 80, r: 8 }, { w: 80, r: 8 }, { w: 80, r: 7 }]);
+  await expect(page.locator('#dayDetailBody')).toContainText('Volumen: 1840 kg');
+
+  // Next Garmin Connect workout export now automatically includes weightValue: 80 kg!
+  const nextWeight = await page.evaluate(() => {
+    const payload = GarminConnectAdapter.buildWorkout(getDay(0), state.workoutHistory);
+    return payload.workoutSegments[0].workoutSteps[0].workoutSteps[0].weightValue;
+  });
+  expect(nextWeight).toBe(80);
+
+  // Deleting the session works cleanly
+  page.once('dialog', d => d.accept());
+  await page.locator('#dayDetailBody').getByRole('button', { name: 'Löschen' }).click();
+  expect(await readHistory(page)).toHaveLength(0);
+});

@@ -628,6 +628,45 @@ main { padding: 20px; }
   border: 1px solid rgba(224,88,79,0.35);
   color: #f08078;
 }
+.hist-edit-ex {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+.hist-edit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.hist-edit-row {
+  display: grid;
+  grid-template-columns: 26px minmax(0,1fr) minmax(0,1fr);
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.hist-edit-row input {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 8px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 15px;
+  text-align: center;
+}
+.hist-edit-actions {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  margin-top: 10px;
+}
 /* Range slider */
 input[type="range"] {
   -webkit-appearance: none;
@@ -1525,6 +1564,20 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     <div class="modal-title" id="dayDetailTitle">—</div>
     <div id="dayDetailBody"></div>
     <button class="btn btn-secondary" onclick="closeDayDetail()">Schließen</button>
+  </div>
+</div>
+
+<!-- HISTORIE-SESSION BEARBEITEN (Gewichte / Sätze nachtragen) -->
+<div class="modal-bg" id="editHistoryModal">
+  <div class="modal">
+    <div class="modal-title" id="editHistTitle">Training bearbeiten</div>
+    <div style="font-size:12.5px; color:var(--text-dim); margin-bottom:12px; line-height:1.45;">
+      Gewichte und Wiederholungen anpassen oder nach Garmin-Sync nachtragen. Mit <b>↓ alle</b> übernimmst du das Gewicht aus Satz 1 für alle Sätze der Übung.
+    </div>
+    <div id="editHistBody"></div>
+    <button class="btn" id="saveHistEditBtn" onclick="saveHistoryEdit()">✓ Änderungen speichern</button>
+    <div style="height:8px"></div>
+    <button class="btn btn-secondary" onclick="closeHistoryEdit()">Abbrechen</button>
   </div>
 </div>
 
@@ -6881,6 +6934,8 @@ function openDayDetail(ds) {
       garminHtml = `<div class="garmin-pill">${gParts.map(escHtml).join(' · ')}</div>`;
     }
     const resumeBtn = (w.incomplete && w.resume) ? `<button class="btn-small" style="width:100%;margin-top:10px;" onclick="resumeWorkout(${idx})"><svg class="ic"><use href="#ic-play"/></svg> Training fortsetzen &amp; abschließen</button>` : '';
+    const hasMissingWeights = (w.exercises || []).some(ex => (ex.sets || []).some(s => s.r != null && (s.w == null || s.w === 0)));
+    const editLabel = hasMissingWeights ? 'Gewichte nachtragen' : 'Sätze bearbeiten';
     return `<div class="hist-session">
       <div style="font-family:'Sora';font-weight:700;margin-bottom:6px;">${escHtml(w.dayName || 'Training')}${w.format && w.format !== 'standard' ? ` · ${w.format.toUpperCase()}` : ''}${incTag}</div>
       ${garminHtml}
@@ -6888,6 +6943,10 @@ function openDayDetail(ds) {
       ${wod}
       ${vol > 0 ? `<div class="hist-ex" style="color:var(--accent);">Volumen: ${Math.round(vol)} kg</div>` : ''}
       ${resumeBtn}
+      <div class="hist-edit-actions">
+        <button type="button" class="btn-small btn-ghost" onclick="openHistoryEdit(${idx})"><svg class="ic"><use href="#ic-edit"/></svg> ${editLabel}</button>
+        <button type="button" class="btn-small btn-danger-ghost" onclick="deleteHistorySession(${idx})">Löschen</button>
+      </div>
       <div style="font-size:12px;color:var(--text-faint);margin-top:10px;">Gefühl / Bewertung (1 = schwer, 5 = top)</div>
       <div class="rating-row">${ratingBtns}</div>
       <textarea id="sessNote-${idx}" placeholder="Notiz zu diesem Training…" oninput="setSessionNote(${idx}, this.value)" style="width:100%;min-height:54px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px;color:var(--text);font-family:inherit;box-sizing:border-box;">${escHtml(w.sessionNote)}</textarea>
@@ -6897,6 +6956,149 @@ function openDayDetail(ds) {
   document.getElementById('dayDetailModal').classList.add('active');
 }
 function closeDayDetail() { document.getElementById('dayDetailModal').classList.remove('active'); dayDetailDate = null; }
+
+let editHistoryIdx = null;
+let editHistoryDraft = null;
+
+function openHistoryEdit(idx) {
+  const w = state.workoutHistory[idx];
+  if (!w) return;
+  editHistoryIdx = idx;
+  editHistoryDraft = JSON.parse(JSON.stringify(w.exercises || []));
+  document.getElementById('editHistTitle').textContent = `${w.dayName || 'Training'} · ${fmtDate(w.date)}`;
+  renderHistoryEditBody();
+  document.getElementById('editHistoryModal').classList.add('active');
+}
+
+function closeHistoryEdit() {
+  document.getElementById('editHistoryModal').classList.remove('active');
+  editHistoryIdx = null;
+  editHistoryDraft = null;
+}
+
+function renderHistoryEditBody() {
+  const cont = document.getElementById('editHistBody');
+  if (!cont || !editHistoryDraft) return;
+  if (!editHistoryDraft.length) {
+    cont.innerHTML = '<div class="empty">Keine Übungen in diesem Training.</div>';
+    return;
+  }
+  cont.innerHTML = editHistoryDraft.map((ex, ei) => {
+    const sets = ex.sets || [];
+    const isTimed = sets.length > 0 && sets.every(s => s.time_s != null && s.r == null);
+    const secondLabel = isTimed ? 'Sek.' : 'Wdh.';
+    const rows = sets.map((s, si) => {
+      const wVal = (s.w != null && s.w !== '') ? s.w : '';
+      const v2 = isTimed ? ((s.time_s != null) ? s.time_s : '') : ((s.r != null) ? s.r : '');
+      const f2 = isTimed ? 'time_s' : 'r';
+      return `<div class="hist-edit-row" data-ei="${ei}" data-si="${si}">
+        <div class="set-num">${si + 1}</div>
+        <input type="number" step="0.5" min="0" inputmode="decimal" placeholder="kg" value="${escHtml(wVal)}" data-hfield="w" oninput="updateHistDraft(${ei},${si},'w',this)">
+        <input type="number" step="1" min="0" inputmode="numeric" placeholder="${secondLabel}" value="${escHtml(v2)}" data-hfield="${f2}" oninput="updateHistDraft(${ei},${si},'${f2}',this)">
+      </div>`;
+    }).join('');
+    return `<div class="hist-edit-ex">
+      <div class="hist-edit-head">
+        <div style="font-weight:700; font-size:14.5px; min-width:0; overflow:hidden; text-overflow:ellipsis;">${escHtml(ex.name || ex.id || 'Übung')}</div>
+        <div style="display:flex; gap:6px; flex-shrink:0;">
+          ${sets.length > 1 ? `<button type="button" class="btn-small btn-ghost" style="padding:5px 9px; font-size:12px;" onclick="copyFirstHistWeight(${ei})">↓ alle</button>` : ''}
+          <button type="button" class="btn-small btn-ghost" style="padding:5px 9px; font-size:12px;" onclick="addHistDraftSet(${ei})">+ Satz</button>
+        </div>
+      </div>
+      <div class="hist-edit-row" style="font-size:11px; color:var(--text-faint); margin-bottom:4px;">
+        <div>#</div><div style="text-align:center;">Gewicht (kg)</div><div style="text-align:center;">${secondLabel}</div>
+      </div>
+      ${rows}
+    </div>`;
+  }).join('');
+}
+
+function updateHistDraft(ei, si, field, inputEl) {
+  if (!editHistoryDraft || !editHistoryDraft[ei] || !editHistoryDraft[ei].sets[si]) return;
+  if (inputEl && inputEl.validity && inputEl.validity.badInput) return;
+  const raw = String(inputEl ? inputEl.value : '').trim().replace(',', '.');
+  if (raw === '') {
+    delete editHistoryDraft[ei].sets[si][field];
+    return;
+  }
+  const num = field === 'w' ? parseFloat(raw) : parseInt(raw, 10);
+  if (Number.isFinite(num) && num >= 0) {
+    editHistoryDraft[ei].sets[si][field] = field === 'w' ? Math.round(num * 100) / 100 : num;
+  }
+}
+
+function copyFirstHistWeight(ei) {
+  if (!editHistoryDraft || !editHistoryDraft[ei]) return;
+  const firstInput = document.querySelector(`.hist-edit-row[data-ei="${ei}"][data-si="0"] input[data-hfield="w"]`);
+  if (firstInput) updateHistDraft(ei, 0, 'w', firstInput);
+  const w0 = editHistoryDraft[ei].sets[0]?.w;
+  if (w0 == null || !(w0 > 0)) {
+    showToast('Bitte zuerst ein Gewicht in Satz 1 eintragen.', true);
+    return;
+  }
+  editHistoryDraft[ei].sets.forEach(s => { s.w = w0; });
+  renderHistoryEditBody();
+  showToast(`✓ ${w0} kg für alle ${editHistoryDraft[ei].sets.length} Sätze übernommen`);
+}
+
+function addHistDraftSet(ei) {
+  if (!editHistoryDraft || !editHistoryDraft[ei]) return;
+  const sets = editHistoryDraft[ei].sets;
+  if (sets.length >= 20) return;
+  const prev = sets[sets.length - 1] || {};
+  const next = {};
+  if (prev.w != null) next.w = prev.w;
+  if (prev.r != null) next.r = prev.r;
+  else if (prev.time_s != null) next.time_s = prev.time_s;
+  sets.push(next);
+  renderHistoryEditBody();
+}
+
+function saveHistoryEdit() {
+  if (editHistoryIdx === null || !state.workoutHistory[editHistoryIdx] || !editHistoryDraft) return;
+  // Flush all DOM inputs before saving (same Firefox Android protection)
+  document.querySelectorAll('#editHistBody .hist-edit-row[data-ei][data-si] input[data-hfield]').forEach(inp => {
+    const row = inp.closest('.hist-edit-row');
+    const ei = parseInt(row.dataset.ei, 10);
+    const si = parseInt(row.dataset.si, 10);
+    updateHistDraft(ei, si, inp.dataset.hfield, inp);
+  });
+  const cleaned = editHistoryDraft
+    .map(ex => ({
+      ...ex,
+      sets: (ex.sets || []).filter(s => s.w != null || s.r != null || s.time_s != null)
+    }))
+    .filter(ex => ex.sets.length > 0);
+
+  const w = state.workoutHistory[editHistoryIdx];
+  w.exercises = cleaned;
+  if (w.garmin) {
+    w.garmin.totalSets = cleaned.reduce((sum, ex) => sum + ex.sets.length, 0);
+  }
+  saveState();
+  const ds = w.date;
+  closeHistoryEdit();
+  if (ds) openDayDetail(ds);
+  if (document.querySelector('.view.active')?.id === 'view-progress') renderProgress();
+  if (document.querySelector('.view.active')?.id === 'view-today') renderToday();
+  if (document.querySelector('.view.active')?.id === 'view-training') renderTraining();
+  showToast('✓ Training aktualisiert');
+}
+
+function deleteHistorySession(idx) {
+  const w = state.workoutHistory[idx];
+  if (!w) return;
+  if (!confirm(`Training „${w.dayName || 'Training'}“ vom ${fmtDate(w.date)} wirklich löschen?`)) return;
+  const ds = w.date;
+  state.workoutHistory.splice(idx, 1);
+  saveState();
+  const remaining = state.workoutHistory.some(x => x.date === ds);
+  if (remaining) openDayDetail(ds);
+  else closeDayDetail();
+  if (document.querySelector('.view.active')?.id === 'view-progress') renderProgress();
+  if (document.querySelector('.view.active')?.id === 'view-today') renderToday();
+  showToast('Training gelöscht');
+}
 function setSessionRating(idx, n) {
   if (!state.workoutHistory[idx]) return;
   state.workoutHistory[idx].rating = (state.workoutHistory[idx].rating === n) ? null : n;
