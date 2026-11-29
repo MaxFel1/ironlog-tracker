@@ -1,0 +1,579 @@
+const { test, expect } = require('@playwright/test');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { expectToast, importFit, readHistory } = require('./helpers/app');
+const { strengthActivity } = require('./helpers/fit');
+
+async function loadWorkerModule() {
+  const modPath = path.resolve(__dirname, '../worker/src/index.js');
+  return import(pathToFileURL(modPath).href);
+}
+
+test('Cloudflare Worker enforces auth, CORS, OAuth1->OAuth2 exchange, workout push+schedule, and activity sync', async () => {
+  const { handleRequest } = await loadWorkerModule();
+  const env = {
+    IRONLOG_SYNC_TOKEN: 'super-secret-token-123',
+    GARMIN_OAUTH1_TOKEN: 'oauth1-tok',
+    GARMIN_OAUTH1_SECRET: 'oauth1-sec',
+    GARMIN_CONSUMER_KEY: 'ckey',
+    GARMIN_CONSUMER_SECRET: 'csec',
+    GARMIN_DOMAIN: 'garmin.com',
+    ALLOWED_ORIGINS: 'https://jo3rg.github.io'
+  };
+
+  // 1. CORS preflight
+  const preflight = await handleRequest(new Request('https://worker.example/api/health', {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://jo3rg.github.io' }
+  }), env);
+  expect(preflight.status).toBe(204);
+  expect(preflight.headers.get('Access-Control-Allow-Origin')).toBe('https://jo3rg.github.io');
+
+  // 2. Unauthorized rejected
+  const unauth = await handleRequest(new Request('https://worker.example/api/health', {
+    headers: { Authorization: 'Bearer wrong-token' }
+  }), env);
+  expect(unauth.status).toBe(401);
+
+  // 3. Health OK
+  const health = await handleRequest(new Request('https://worker.example/api/health', {
+    headers: { Authorization: 'Bearer super-secret-token-123' }
+  }), env);
+  expect(health.status).toBe(200);
+  expect(await health.json()).toMatchObject({ ok: true, garminConfigured: true });
+
+  // 4. Push workout + schedule via OAuth1 exchange
+  const calls = [];
+  const mockFetch = async (url, init = {}) => {
+    calls.push({ url: String(url), method: init.method || 'GET', headers: init.headers || {}, body: init.body });
+    if (String(url).includes('/oauth-service/oauth/exchange/user/2.0')) {
+      expect(init.headers.Authorization).toMatch(/^OAuth /);
+      expect(init.headers.Authorization).toContain('oauth_signature_method="HMAC-SHA1"');
+      return new Response(JSON.stringify({ access_token: 'bearer-xyz', expires_in: 3600 }), { status: 200 });
+    }
+    if (String(url).endsWith('/workout-service/workout')) {
+      expect(init.headers.Authorization).toBe('Bearer bearer-xyz');
+      return new Response(JSON.stringify({ workoutId: 987654, workoutName: 'Upper A' }), { status: 200 });
+    }
+    if (String(url).endsWith('/workout-service/schedule/987654')) {
+      expect(JSON.parse(init.body)).toEqual({ date: '2026-11-29' });
+      return new Response(JSON.stringify({ workoutScheduleId: 112233 }), { status: 200 });
+    }
+    if (String(url).includes('/activitylist-service/activities/search/activities')) {
+      return new Response(JSON.stringify([{
+        activityId: 555001,
+        activityName: 'Upper A — Push-Fokus',
+        activityType: { typeKey: 'strength_training' },
+        startTimeLocal: '2026-11-29 18:10:00',
+        startTimeGMT: '2026-11-29 17:10:00',
+        duration: 2700,
+        calories: 315,
+        averageHR: 136,
+        maxHR: 168
+      }]), { status: 200 });
+    }
+    if (String(url).includes('/activity-service/activity/555001/exerciseSets')) {
+      return new Response(JSON.stringify({
+        exerciseSets: [
+          { setType: 'ACTIVE', repetitionCount: 8, weight: 82500, duration: 32, wktStepIndex: 0, exercises: [{ category: 'BENCH_PRESS', name: 'BARBELL_BENCH_PRESS' }] },
+          { setType: 'REST', duration: 180 },
+          { setType: 'ACTIVE', repetitionCount: 7, weight: 85000, duration: 30, wktStepIndex: 0, exercises: [{ category: 'BENCH_PRESS', name: 'BARBELL_BENCH_PRESS' }] }
+        ]
+      }), { status: 200 });
+    }
+    return new Response('not found', { status: 404 });
+  };
+
+  const pushResp = await handleRequest(new Request('https://worker.example/api/workouts/push', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer super-secret-token-123', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      workout: { workoutName: 'Upper A', workoutSegments: [{ segmentOrder: 1, workoutSteps: [] }] },
+      scheduleDate: '2026-11-29'
+    })
+  }), env, null, mockFetch);
+  expect(pushResp.status).toBe(200);
+  expect(await pushResp.json()).toMatchObject({ ok: true, workoutId: 987654, scheduled: true, scheduleDate: '2026-11-29' });
+
+  // 5. Fetch recent strength activities (grams converted to kg, REST sets filtered)
+  const actResp = await handleRequest(new Request('https://worker.example/api/activities?limit=5', {
+    headers: { Authorization: 'Bearer super-secret-token-123' }
+  }), env, null, mockFetch);
+  expect(actResp.status).toBe(200);
+  const actData = await actResp.json();
+  expect(actData.activities).toHaveLength(1);
+  expect(actData.activities[0].exerciseSets).toHaveLength(2);
+  expect(actData.activities[0].exerciseSets[0]).toMatchObject({ reps: 8, weightKg: 82.5, category: 'BENCH_PRESS', exerciseName: 'BARBELL_BENCH_PRESS' });
+});
+
+test('App E2E: configures Cloudflare Worker, pushes swapped live workout, syncs back & shows telemetry', async ({page}) => {
+  await page.addInitScript(() => localStorage.clear());
+
+  const pushedBodies = [];
+  const cors = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type'
+  };
+  await page.route('https://sync.example.workers.dev/**', async (route) => {
+    const req = route.request();
+    const url = req.url();
+    if (req.method() === 'OPTIONS') {
+      return route.fulfill({ status: 204, headers: cors });
+    }
+    expect(req.headers()['authorization']).toBe('Bearer my-sync-token');
+
+    if (url.endsWith('/api/health')) {
+      return route.fulfill({
+        status: 200,
+        headers: { ...cors, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ok: true, garminConfigured: true, domain: 'garmin.com' })
+      });
+    }
+    if (url.endsWith('/api/workouts/push')) {
+      pushedBodies.push(JSON.parse(req.postData()));
+      return route.fulfill({
+        status: 200,
+        headers: { ...cors, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ok: true, workoutId: 4242, workoutName: 'Upper A — Push-Fokus', scheduled: true, scheduleDate: '2026-11-29' })
+      });
+    }
+    if (url.includes('/api/activities')) {
+      return route.fulfill({
+        status: 200,
+        headers: { ...cors, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ok: true,
+          activities: [{
+            activityId: 99001,
+            activityName: 'Upper A — Push-Fokus',
+            startTimeLocal: '2026-11-29 18:00:00',
+            startTimeGMT: '2026-11-29 17:00:00',
+            durationSec: 2700,
+            calories: 320,
+            avgHR: 141,
+            maxHR: 171,
+            exerciseSets: [
+              { category: 'BENCH_PRESS', exerciseName: 'INCLINE_BARBELL_BENCH_PRESS', reps: 8, weightKg: 70, durationSec: 30, wktStepIndex: 0 },
+              { category: 'BENCH_PRESS', exerciseName: 'INCLINE_BARBELL_BENCH_PRESS', reps: 8, weightKg: 72.5, durationSec: 32, wktStepIndex: 0 },
+              { category: 'TRICEPS_EXTENSION', exerciseName: 'BODY_WEIGHT_DIP', reps: 12, weightKg: null, durationSec: 25, wktStepIndex: 1 }
+            ]
+          }]
+        })
+      });
+    }
+    return route.fulfill({ status: 404, headers: cors, body: '{}' });
+  });
+
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: /Beispielplan ausprobieren/ }).click();
+
+  // Configure Cloudflare Worker in Settings
+  await page.locator('button[onclick="openSettings()"]').first().click();
+  await expect(page.locator('#settingsModal.active')).toBeVisible();
+  await page.locator('#setGarminWorkerUrl').fill('https://sync.example.workers.dev');
+  await page.locator('#setGarminWorkerToken').fill('my-sync-token');
+  await page.getByRole('button', { name: 'Verbindung testen' }).click();
+  await expect(page.locator('#garminSettingsStatus')).toContainText('Verbunden');
+  await page.locator('#settingsModal').getByRole('button', { name: 'Fertig' }).click();
+
+  // Start workout, swap exercise 1 -> Schrägbankdrücken LH, and push to Garmin
+  await page.getByRole('button', { name: /Training starten/ }).click();
+  const firstCard = page.locator('#exerciseList .exercise').first();
+  await firstCard.locator('.exercise-header').click();
+  await firstCard.locator('.alt-chip').click();
+  await page.locator('#exEditConfirmBtn').click();
+
+  await page.locator('#trainingGarminPushBtn').click();
+  await expect(page.locator('#toast')).toContainText('an Garmin Connect gesendet');
+  expect(pushedBodies).toHaveLength(1);
+  // First pushed exercise must be the swapped incline bench press, not flat bench!
+  const firstStep = pushedBodies[0].workout.workoutSegments[0].workoutSteps[0].workoutSteps[0];
+  expect(firstStep.exerciseName).toBe('INCLINE_BARBELL_BENCH_PRESS');
+  expect(pushedBodies[0].scheduleDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+  // Sync completed activity back from Garmin Connect
+  await page.getByRole('button', { name: 'Heute' }).click();
+  await page.locator('#todayGarminSyncBtn').click();
+  await expect(page.locator('#toast')).toContainText('1 Garmin-Training(s) synchronisiert (3 Sätze)');
+
+  // Second sync deduplicates
+  await page.locator('#todayGarminSyncBtn').click();
+  await expect(page.locator('#toast')).toContainText('Alles aktuell');
+
+  const history = await readHistory(page);
+  expect(history).toHaveLength(1);
+  expect(history[0].garmin).toMatchObject({ activityId: '99001', avgHR: 141, maxHR: 171, calories: 320, totalSets: 3 });
+
+  // Open Stats -> Calendar day detail and verify Garmin telemetry pill is displayed
+  await page.getByRole('button', { name: 'Stats' }).click();
+  await page.evaluate(() => openDayDetail('2026-11-29'));
+  await expect(page.locator('#dayDetailModal.active')).toBeVisible();
+  await expect(page.locator('#dayDetailBody .garmin-pill')).toContainText('Ø 141 bpm (Max 171)');
+  await expect(page.locator('#dayDetailBody .garmin-pill')).toContainText('320 kcal');
+});
+
+test('Worker refreshes stale KV OAuth2 token on 401, blocks disallowed CORS origins, validates inputs, and preserves null metrics', async () => {
+  const { handleRequest } = await loadWorkerModule();
+
+  // In-memory mock KV namespace
+  const kvStore = new Map([
+    ['garmin_oauth2_token_v1', JSON.stringify({ access_token: 'stale-token', expires_at: Date.now() + 300_000 })]
+  ]);
+  const kv = {
+    async get(key, opts) {
+      const val = kvStore.get(key);
+      if (val === undefined) return null;
+      return opts?.type === 'json' ? JSON.parse(val) : val;
+    },
+    async put(key, val) { kvStore.set(key, val); },
+    async delete(key) { kvStore.delete(key); }
+  };
+
+  const env = {
+    IRONLOG_SYNC_TOKEN: 'sync-secret',
+    GARMIN_OAUTH1_TOKEN: 'o1-tok',
+    GARMIN_OAUTH1_SECRET: 'o1-sec',
+    GARMIN_CONSUMER_KEY: 'ck',
+    GARMIN_CONSUMER_SECRET: 'cs',
+    GARMIN_DOMAIN: 'https://garmin.com/',
+    ALLOWED_ORIGINS: 'https://jo3rg.github.io',
+    TOKEN_CACHE: kv
+  };
+
+  // Disallowed origin gets no Access-Control-Allow-Origin
+  const badCors = await handleRequest(new Request('https://worker.example/api/health', {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://evil.example' }
+  }), env);
+  expect(badCors.status).toBe(204);
+  expect(badCors.headers.get('Access-Control-Allow-Origin')).toBeNull();
+
+  // Invalid scheduleDate returns 400
+  const badSched = await handleRequest(new Request('https://worker.example/api/workouts/push', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer sync-secret', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      workout: { workoutName: 'UA', workoutSegments: [{ segmentOrder: 1, workoutSteps: [] }] },
+      scheduleDate: '29.11.2026'
+    })
+  }), env);
+  expect(badSched.status).toBe(400);
+
+  // Missing Garmin secrets returns 503
+  const noGarmin = await handleRequest(new Request('https://worker.example/api/activities', {
+    headers: { Authorization: 'Bearer sync-secret' }
+  }), { IRONLOG_SYNC_TOKEN: 'sync-secret' });
+  expect(noGarmin.status).toBe(503);
+
+  // Stale KV token -> 401 -> KV invalidated -> OAuth1 exchange -> retry succeeds + null metrics stay null
+  let exchangeCount = 0;
+  let listAttempts = 0;
+  const mockFetch = async (url, init = {}) => {
+    const u = String(url);
+    if (u.includes('/oauth-service/oauth/exchange/user/2.0')) {
+      exchangeCount++;
+      return new Response(JSON.stringify({ access_token: 'fresh-token', expires_in: 3600 }), { status: 200 });
+    }
+    if (u.includes('/activitylist-service/activities/search/activities')) {
+      listAttempts++;
+      if (init.headers.Authorization === 'Bearer stale-token') {
+        return new Response('Unauthorized', { status: 401 });
+      }
+      expect(init.headers.Authorization).toBe('Bearer fresh-token');
+      return new Response(JSON.stringify([{
+        activityId: 777001,
+        activityName: 'Plank Session',
+        activityType: { typeKey: 'strength_training' },
+        startTimeLocal: '2026-11-29 19:00:00',
+        startTimeGMT: '2026-11-29 18:00:00',
+        duration: 600,
+        calories: null,
+        averageHR: null,
+        maxHR: null
+      }]), { status: 200 });
+    }
+    if (u.includes('/activity-service/activity/777001/exerciseSets')) {
+      return new Response(JSON.stringify({
+        exerciseSets: [
+          { setType: 'ACTIVE', repetitionCount: null, weight: -1, duration: 60, wktStepIndex: 0, exercises: [{ category: 'PLANK', name: 'PLANK' }] }
+        ]
+      }), { status: 200 });
+    }
+    return new Response('not found', { status: 404 });
+  };
+
+  const resp = await handleRequest(new Request('https://worker.example/api/activities', {
+    headers: { Authorization: 'Bearer sync-secret' }
+  }), env, null, mockFetch);
+  expect(resp.status).toBe(200);
+  expect(exchangeCount).toBe(1);
+  expect(listAttempts).toBe(2);
+  const data = await resp.json();
+  expect(data.activities).toHaveLength(1);
+  expect(data.activities[0]).toMatchObject({
+    calories: null,
+    avgHR: null,
+    maxHR: null
+  });
+  expect(data.activities[0].exerciseSets[0]).toMatchObject({
+    reps: null,
+    weightKg: null,
+    durationSec: 60
+  });
+});
+
+test('GarminSync merges interleaved superset sets, sorts history chronologically, parses UTC timestamps, pushes live weights, and redacts token on backup export', async ({page}) => {
+  await page.addInitScript(() => localStorage.clear());
+
+  const pushed = [];
+  const cors = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type'
+  };
+  await page.route('https://sync2.example.workers.dev/**', async (route) => {
+    const req = route.request();
+    const url = req.url();
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    if (url.endsWith('/api/workouts/push')) {
+      pushed.push(JSON.parse(req.postData()));
+      return route.fulfill({
+        status: 200,
+        headers: { ...cors, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ok: true,
+          workoutId: 888,
+          workoutName: 'Upper A — Push-Fokus',
+          scheduled: false,
+          scheduleDate: null,
+          scheduleError: 'HTTP 500'
+        })
+      });
+    }
+    if (url.includes('/api/activities')) {
+      // Garmin returns newest-first; also include interleaved superset sets!
+      return route.fulfill({
+        status: 200,
+        headers: { ...cors, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ok: true,
+          activities: [
+            {
+              activityId: 2002,
+              activityName: 'Upper A — Push-Fokus',
+              startTimeLocal: '2026-11-29 18:00:00',
+              startTimeGMT: '2026-11-29 17:00:00',
+              durationSec: 2400,
+              calories: 300,
+              avgHR: 135,
+              maxHR: 165,
+              exerciseSets: [
+                { category: 'CURL', exerciseName: 'BARBELL_BICEPS_CURL', reps: 10, weightKg: 35, durationSec: 25, wktStepIndex: 10 },
+                { category: 'TRICEPS_EXTENSION', exerciseName: 'TRICEPS_PRESSDOWN', reps: 12, weightKg: 25, durationSec: 25, wktStepIndex: 11 },
+                { category: 'CURL', exerciseName: 'BARBELL_BICEPS_CURL', reps: 10, weightKg: 35, durationSec: 26, wktStepIndex: 10 },
+                { category: 'TRICEPS_EXTENSION', exerciseName: 'TRICEPS_PRESSDOWN', reps: 12, weightKg: 25, durationSec: 24, wktStepIndex: 11 }
+              ]
+            },
+            {
+              activityId: 2001,
+              activityName: 'Upper A — Push-Fokus',
+              startTimeLocal: '2026-11-26 18:00:00',
+              startTimeGMT: '2026-11-26 17:00:00',
+              durationSec: 2200,
+              calories: 280,
+              avgHR: 130,
+              maxHR: 160,
+              exerciseSets: [
+                { category: 'BENCH_PRESS', exerciseName: 'BARBELL_BENCH_PRESS', reps: 8, weightKg: 80, durationSec: 30, wktStepIndex: 0 }
+              ]
+            }
+          ]
+        })
+      });
+    }
+    return route.fulfill({ status: 404, headers: cors, body: '{}' });
+  });
+
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: /Beispielplan ausprobieren/ }).click();
+
+  await page.evaluate(() => {
+    state.settings.garminSync = { workerUrl: 'https://sync2.example.workers.dev', token: 'secret-tok', autoScheduleToday: true, lastSync: null };
+    saveState();
+  });
+
+  // Start workout, enter a live weight (92.5 kg) into set 1 of exercise 1, and push
+  await page.getByRole('button', { name: /Training starten/ }).click();
+  const firstCard = page.locator('#exerciseList .exercise').first();
+  await firstCard.locator('.exercise-header').click();
+  await firstCard.locator('.set-row').first().locator('input').nth(0).fill('92.5');
+  await page.locator('#trainingGarminPushBtn').click();
+
+  await expect(page.locator('#toast')).toContainText('Kalender-Planung fehlgeschlagen');
+  expect(pushed).toHaveLength(1);
+  expect(pushed[0].workout.workoutSegments[0].workoutSteps[0].workoutSteps[0].weightValue).toBe(92.5);
+
+  // Sync multiple activities and verify chronological order, UTC timestamp, and superset merge
+  await page.getByRole('button', { name: 'Heute' }).click();
+  await page.locator('#todayGarminSyncBtn').click();
+  await expect(page.locator('#toast')).toContainText('2 Garmin-Training(s) synchronisiert');
+
+  const history = await readHistory(page);
+  expect(history.map(h => h.date)).toEqual(['2026-11-26', '2026-11-29']);
+  expect(history[1].timestamp).toBe(Date.parse('2026-11-29T17:00:00Z'));
+  expect(history[1].exercises).toHaveLength(2);
+  expect(history[1].exercises[0].sets).toHaveLength(2);
+  expect(history[1].exercises[1].sets).toHaveLength(2);
+
+  // Verify JSON backup redacts garminSync.token
+  const fs = require('node:fs/promises');
+  await page.getByRole('button', { name: 'Stats' }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: /Export \(JSON\)/ }).click()
+  ]);
+  const backup = JSON.parse(await fs.readFile(await download.path(), 'utf8'));
+  expect(backup.settings.garminSync.workerUrl).toBe('https://sync2.example.workers.dev');
+  expect(backup.settings.garminSync.token).toBe('');
+});
+
+test('Worker normalizes ALLOWED_ORIGINS trailing slash, validates startDate & payload size, supports GARMIN_MFA_TOKEN + isolate memory cache', async () => {
+  const { handleRequest } = await loadWorkerModule();
+  const env = {
+    IRONLOG_SYNC_TOKEN: 'tok-mfa',
+    GARMIN_OAUTH1_TOKEN: 'o1-mfa-unique',
+    GARMIN_OAUTH1_SECRET: 'o1-mfa-sec',
+    GARMIN_MFA_TOKEN: 'mfa-abc-123',
+    GARMIN_CONSUMER_KEY: 'ck-mfa',
+    GARMIN_CONSUMER_SECRET: 'cs-mfa',
+    GARMIN_DOMAIN: 'garmin.com',
+    ALLOWED_ORIGINS: 'https://jo3rg.github.io/'
+  };
+
+  // Trailing slash in ALLOWED_ORIGINS must still match Origin without slash
+  const corsResp = await handleRequest(new Request('https://worker.example/api/health', {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://jo3rg.github.io' }
+  }), env);
+  expect(corsResp.status).toBe(204);
+  expect(corsResp.headers.get('Access-Control-Allow-Origin')).toBe('https://jo3rg.github.io');
+
+  // Invalid startDate returns 400
+  const badStart = await handleRequest(new Request('https://worker.example/api/activities?startDate=29.11.2026', {
+    headers: { Authorization: 'Bearer tok-mfa' }
+  }), env);
+  expect(badStart.status).toBe(400);
+
+  // Oversized body (>256 KB) returns 413
+  const hugeBody = JSON.stringify({ workout: { workoutName: 'X', pad: 'A'.repeat(270_000), workoutSegments: [{}] } });
+  const tooBig = await handleRequest(new Request('https://worker.example/api/workouts/push', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer tok-mfa', 'Content-Type': 'application/json' },
+    body: hugeBody
+  }), env);
+  expect(tooBig.status).toBe(413);
+
+  // MFA token sent in form body & isolate memory caches OAuth2 token across calls without KV
+  let exchangeCalls = 0;
+  const mockFetch = async (url, init = {}) => {
+    const u = String(url);
+    if (u.includes('/oauth-service/oauth/exchange/user/2.0')) {
+      exchangeCalls++;
+      expect(init.body).toBe('mfa_token=mfa-abc-123');
+      expect(init.headers.Authorization).toMatch(/^OAuth /);
+      return new Response(JSON.stringify({ access_token: 'mfa-bearer-1', expires_in: 3600 }), { status: 200 });
+    }
+    if (u.includes('/activitylist-service/activities/search/activities')) {
+      expect(init.headers.Authorization).toBe('Bearer mfa-bearer-1');
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    return new Response('not found', { status: 404 });
+  };
+
+  const r1 = await handleRequest(new Request('https://worker.example/api/activities?startDate=2026-11-01', {
+    headers: { Authorization: 'Bearer tok-mfa' }
+  }), env, null, mockFetch);
+  const r2 = await handleRequest(new Request('https://worker.example/api/activities?startDate=2026-11-01', {
+    headers: { Authorization: 'Bearer tok-mfa' }
+  }), env, null, mockFetch);
+  expect(r1.status).toBe(200);
+  expect(r2.status).toBe(200);
+  expect(exchangeCalls).toBe(1);
+});
+
+test('GarminSync prioritizes activePlanId, resolves category-only FR245M sets, and cross-deduplicates FIT import after Cloud Sync', async ({page}) => {
+  await page.addInitScript(() => localStorage.clear());
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: /Beispielplan ausprobieren/ }).click();
+
+  const res = await page.evaluate(() => {
+    const customPlan = {
+      id: 'custom-active',
+      name: 'Mein Plan',
+      days: [{
+        code: 'P1',
+        name: 'Push Custom',
+        exercises: [
+          { id: 'c_bench', name: 'Bankdrücken Langhantel', sets: 3, reps: '8', rest: 120 },
+          { id: 'c_plank', name: 'Plank', type: 'bodyweight', metrics: ['time_s'], sets: 3, reps: '60s', rest: 60 }
+        ]
+      }]
+    };
+    const plans = [DEFAULT_PLAN, customPlan];
+    const act = {
+      activityId: 444555,
+      activityName: 'Krafttraining',
+      startTimeLocal: '2026-11-29 18:00:00',
+      startTimeGMT: '2026-11-29 17:00:00',
+      durationSec: 1800,
+      calories: 250,
+      avgHR: 130,
+      maxHR: 160,
+      exerciseSets: [
+        // Category-only auto-detection from FR245M (exerciseName: null)
+        { category: 'BENCH_PRESS', exerciseName: null, reps: 8, weightKg: 80, durationSec: 30, wktStepIndex: null },
+        { category: 'PLANK', exerciseName: 'PLANK', reps: null, weightKg: null, durationSec: 60, wktStepIndex: null }
+      ]
+    };
+    const entry = GarminSync.activityToHistoryEntry(act, plans, { activePlanId: 'custom-active' });
+    state.workoutHistory.push(entry);
+    saveState();
+    return {
+      ids: entry.exercises.map(e => e.id),
+      names: entry.exercises.map(e => e.name),
+      dayCode: entry.dayCode
+    };
+  });
+
+  expect(res.ids).toEqual(['c_bench', 'c_plank']);
+  expect(res.names).toEqual(['Bankdrücken Langhantel', 'Plank']);
+  expect(res.dayCode).toBe('P1');
+
+  // Now manually import a real .FIT file for the exact same session -> must be detected as duplicate!
+  const dupFitBytes = strengthActivity({
+    start: new Date('2026-11-29T17:00:00Z'),
+    elapsedMs: 1_800_000,
+    exercises: [
+      { category: 0, code: 1, name: 'Bankdrücken Langhantel', sets: [{ reps: 8, weightKg: 80, durationMs: 30_000 }] },
+      { category: 19, code: 43, name: 'Plank', sets: [{ durationMs: 60_000 }] }
+    ]
+  });
+  await page.getByRole('button', { name: 'Stats' }).click();
+  await importFit(page, dupFitBytes);
+  await expectToast(page, 'bereits importiert');
+  expect(await readHistory(page)).toHaveLength(1);
+
+  // Importing an OLDER .FIT activity must keep workoutHistory sorted chronologically ascending
+  const olderFitBytes = strengthActivity({
+    start: new Date('2026-11-20T17:00:00Z'),
+    elapsedMs: 1_500_000,
+    exercises: [
+      { category: 0, code: 1, name: 'Bankdrücken Langhantel', sets: [{ reps: 8, weightKg: 77.5, durationMs: 30_000 }] }
+    ]
+  });
+  await importFit(page, olderFitBytes);
+  await expectToast(page, 'Garmin-Training importiert: 1 Sätze.');
+  const history = await readHistory(page);
+  expect(history.map(h => h.date)).toEqual(['2026-11-20', '2026-11-29']);
+});

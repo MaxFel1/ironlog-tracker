@@ -69,6 +69,7 @@
       this.waiters = [];
       this.buffer = new Uint8Array(0);
       this.chunkSize = options.chunkSize ?? 19;
+      this._txChain = Promise.resolve();
     }
 
     onNotification(value) {
@@ -101,8 +102,14 @@
       }
       if (parsed.id === MSG.RESPONSE) {
         const status = this.parseStatus(parsed.payload);
-        this.resolveWaiters(status);
-        if (status && status.originalId === MSG.FILE_TRANSFER_DATA) this.acknowledge(status);
+        if (status && status.originalId === MSG.FILE_TRANSFER_DATA) {
+          // ACK zuerst in die serielle Schreib-Queue einreihen, bevor der nächste
+          // Chunk gestartet wird — verhindert GATT-Write-Kollisionen und
+          // ineinander geschachtelte COBS-Rahmen auf dem Kanal.
+          this.acknowledge(status).finally(() => this.resolveWaiters(status));
+        } else {
+          this.resolveWaiters(status);
+        }
       }
     }
 
@@ -133,7 +140,7 @@
         u16(MSG.RESPONSE), u16(status.originalId), u8(status.status),
         u8(status.transferStatus ?? 0), u32(status.dataOffset ?? 0)
       ]);
-      this.sendFrame(buildFrame(MSG.RESPONSE, payload)).catch(() => {});
+      return this.sendFrame(buildFrame(MSG.RESPONSE, payload)).catch(() => {});
     }
 
     onHandleManagement(bytes) {
@@ -178,15 +185,23 @@
     }
 
     async writeRaw(bytes) {
-      await this.transport.write(bytes);
+      const run = () => this.transport.write(bytes);
+      const next = this._txChain.then(run, run);
+      this._txChain = next.catch(() => {});
+      return next;
     }
 
     async sendFrame(frame) {
       const payload = encodeCobsFrame(frame);
-      for (let offset = 0; offset < payload.length; offset += this.chunkSize) {
-        const piece = payload.subarray(offset, Math.min(offset + this.chunkSize, payload.length));
-        await this.writeRaw(concat([u8(this.handle ?? 0), piece]));
-      }
+      const task = async () => {
+        for (let offset = 0; offset < payload.length; offset += this.chunkSize) {
+          const piece = payload.subarray(offset, Math.min(offset + this.chunkSize, payload.length));
+          await this.transport.write(concat([u8(this.handle ?? 0), piece]));
+        }
+      };
+      const next = this._txChain.then(task, task);
+      this._txChain = next.catch(() => {});
+      return next;
     }
 
     async openSession() {

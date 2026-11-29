@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ironlog-garmin-sync",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-29",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  },
+  "vars": {
+    "GARMIN_DOMAIN": "garmin.com",
+    // Allowed PWA origins (GitHub Pages + local preview)
+    "ALLOWED_ORIGINS": "https://jo3rg.github.io,http://127.0.0.1:4173,http://localhost:4173"
+  }
+  // Optional free-tier KV cache for short-lived Garmin OAuth2 tokens:
+  // "kv_namespaces": [
+  //   { "binding": "TOKEN_CACHE", "id": "<YOUR_KV_NAMESPACE_ID>" }
+  // ]
+}

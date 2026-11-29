@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {Decoder, Stream} from '@garmin/fitsdk';
 
 globalThis.window = globalThis;
+await import('../garmin-catalog.js');
 await import('../garmin.js');
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

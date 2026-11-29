@@ -1,6 +1,7 @@
 /* IRON.LOG Service Worker – Offline-Cache (© 2026 Markus Felser) */
-const CACHE = 'ironlog-v8';
-const CORE = ['./', './index.html', './manifest.json', './garmin.js', './garmin-codec.js', './garmin-ble.js', './garmin-connect.js'];
+const CACHE = 'ironlog-v11';
+const CORE = ['./', './index.html', './manifest.json', './garmin-catalog.js', './garmin.js', './garmin-codec.js', './garmin-ble.js', './garmin-connect.js', './garmin-sync.js'];
+const CACHEABLE_CDN = /^(?:fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net)$/;
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
@@ -14,14 +15,19 @@ self.addEventListener('activate', e => {
 });
 
 // Strategie: Netz zuerst für die App-Seite selbst (damit Updates ankommen),
-// Cache-Fallback offline; alles andere (Fonts, CDN) cache-first mit Nachladen.
+// Cache-Fallback offline; same-origin & Fonts/CDN cache-first mit Nachladen;
+// API-Aufrufe (Cloudflare Worker Garmin Sync, OpenFoodFacts) niemals cachen.
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+  const reqUrl = new URL(e.request.url);
+  if (e.request.headers.has('Authorization') || reqUrl.pathname.startsWith('/api/')) return;
+  const isSameOrigin = reqUrl.origin === self.location.origin;
+  if (!isSameOrigin && !CACHEABLE_CDN.test(reqUrl.hostname)) return;
   const isNav = e.request.mode === 'navigate' || e.request.destination === 'document';
   if (isNav) {
     e.respondWith(
       fetch(e.request).then(resp => {
-        caches.open(CACHE).then(c => c.put('./index.html', resp.clone()));
+        if (resp && resp.ok) caches.open(CACHE).then(c => c.put('./index.html', resp.clone()));
         return resp;
       }).catch(() => caches.match('./index.html').then(r => r || caches.match('./')))
     );
