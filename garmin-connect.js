@@ -1,5 +1,5 @@
 /* Garmin Connect's undocumented strength-workout JSON payload.
-   Used both for direct Cloudflare Worker sync and optional JSON download. */
+   Built in the app and pushed to Garmin Connect via the Cloudflare Worker. */
 (function (root) {
   'use strict';
 
@@ -344,20 +344,5 @@
     for (const seg of payload?.workoutSegments || []) walk(seg.workoutSteps);
     return count;
   }
-  function downloadWorkout(day, history, options) {
-    const payload = buildWorkout(day, history, options);
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `ironlog-${String(day.code || 'workout').toLowerCase().replace(/[^a-z0-9_-]/g, '-')}-connect.json`;
-    link.style.display = 'none';
-    if (document.body) document.body.appendChild(link);
-    link.click();
-    if (link.parentNode) link.parentNode.removeChild(link);
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-    return { bytes: blob.size, stepCount: countWorkoutSteps(payload), payload };
-  }
-
-  root.GarminConnectAdapter = { buildWorkout, countWorkoutSteps, downloadWorkout, lookupConnectExercise };
+  root.GarminConnectAdapter = { buildWorkout, countWorkoutSteps, lookupConnectExercise };
 })(typeof window !== 'undefined' ? window : globalThis);

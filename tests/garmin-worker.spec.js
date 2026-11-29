@@ -1,8 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { expectToast, importFit, readHistory } = require('./helpers/app');
-const { strengthActivity } = require('./helpers/fit');
+const { readHistory } = require('./helpers/app');
 
 function makeKv(initial = {}) {
   const store = new Map(Object.entries(initial).map(([k, v]) => [k, JSON.stringify(v)]));
@@ -498,7 +497,7 @@ test('Worker normalizes ALLOWED_ORIGINS trailing slash, validates startDate & pa
   expect(exchangeCalls).toBe(0);
 });
 
-test('GarminSync prioritizes activePlanId, resolves category-only FR245M sets, and cross-deduplicates FIT import after Cloud Sync', async ({page}) => {
+test('GarminSync prioritizes activePlanId, and resolves category-only FR245M sets', async ({page}) => {
   await page.addInitScript(() => localStorage.clear());
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: /Beispielplan ausprobieren/ }).click();
@@ -545,33 +544,6 @@ test('GarminSync prioritizes activePlanId, resolves category-only FR245M sets, a
   expect(res.ids).toEqual(['c_bench', 'c_plank']);
   expect(res.names).toEqual(['Bankdrücken Langhantel', 'Plank']);
   expect(res.dayCode).toBe('P1');
-
-  // Now manually import a real .FIT file for the exact same session -> must be detected as duplicate!
-  const dupFitBytes = strengthActivity({
-    start: new Date('2026-11-29T17:00:00Z'),
-    elapsedMs: 1_800_000,
-    exercises: [
-      { category: 0, code: 1, name: 'Bankdrücken Langhantel', sets: [{ reps: 8, weightKg: 80, durationMs: 30_000 }] },
-      { category: 19, code: 43, name: 'Plank', sets: [{ durationMs: 60_000 }] }
-    ]
-  });
-  await page.getByRole('button', { name: 'Stats' }).click();
-  await importFit(page, dupFitBytes);
-  await expectToast(page, 'bereits importiert');
-  expect(await readHistory(page)).toHaveLength(1);
-
-  // Importing an OLDER .FIT activity must keep workoutHistory sorted chronologically ascending
-  const olderFitBytes = strengthActivity({
-    start: new Date('2026-11-20T17:00:00Z'),
-    elapsedMs: 1_500_000,
-    exercises: [
-      { category: 0, code: 1, name: 'Bankdrücken Langhantel', sets: [{ reps: 8, weightKg: 77.5, durationMs: 30_000 }] }
-    ]
-  });
-  await importFit(page, olderFitBytes);
-  await expectToast(page, 'Garmin-Training importiert: 1 Sätze.');
-  const history = await readHistory(page);
-  expect(history.map(h => h.date)).toEqual(['2026-11-20', '2026-11-29']);
 });
 
 test('Cloudflare Worker auto-refreshes an expired stored Garmin DI token via diauth and rotates the refresh token', async () => {

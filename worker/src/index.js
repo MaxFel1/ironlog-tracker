@@ -6,11 +6,10 @@
      POST /api/auth/login   (in-app Garmin login: {email,password} or {mfaSession,mfaCode})
      POST /api/auth/logout
      POST /api/workouts/push
-     GET  /api/activities?limit=10&startDate=YYYY-MM-DD
-     GET  /api/activities/:id/fit */
+     GET  /api/activities?limit=10&startDate=YYYY-MM-DD */
 
 import { clearGarminLogin, getGarminAccessToken, getStoredGarminLogin, hasKvStore, invalidateGarminAccessToken, normalizeGarminDomain, storeGarminLogin, verifySecretToken } from './oauth.js';
-import { fetchActivityFitStream, fetchRecentStrengthActivities, pushWorkoutToConnect } from './garmin-api.js';
+import { fetchRecentStrengthActivities, pushWorkoutToConnect } from './garmin-api.js';
 import { completeGarminMfaDirect, loginGarminDirect } from './garmin-sso.js';
 
 const MAX_PUSH_BODY_BYTES = 262_144; // 256 KB
@@ -219,18 +218,6 @@ export async function handleRequest(request, env, _ctx, fetchFn = fetch) {
       );
       console.log(JSON.stringify({ message: 'activities fetched', count: activities.length, includeCardio }));
       return jsonResponse({ ok: true, activities }, 200, request, env);
-    }
-
-    const fitMatch = /^\/api\/activities\/(\d+)\/fit$/.exec(path);
-    if (request.method === 'GET' && fitMatch) {
-      const activityId = fitMatch[1];
-      const upstream = await withGarminAuth(env, fetchFn, token =>
-        fetchActivityFitStream(env, token, activityId, fetchFn)
-      );
-      const headers = new Headers(corsHeaders(request, env, { 'Access-Control-Expose-Headers': 'Content-Disposition' }));
-      headers.set('Content-Type', upstream.headers.get('Content-Type') || 'application/zip');
-      headers.set('Content-Disposition', `attachment; filename="garmin-activity-${activityId}.zip"`);
-      return new Response(upstream.body, { status: 200, headers });
     }
 
     return jsonResponse({ error: 'Route nicht gefunden.' }, 404, request, env);

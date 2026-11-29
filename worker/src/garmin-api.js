@@ -313,16 +313,3 @@ export async function fetchRecentStrengthActivities(env, accessToken, { limit = 
 
   return enriched.filter(a => a.exerciseSets.length > 0 || (includeCardio && a.isCardio && (a.durationSec || a.distanceMeters)));
 }
-
-export async function fetchActivityFitStream(env, accessToken, activityId, fetchFn = fetch) {
-  const base = apiBase(env);
-  const resp = await fetchWithTimeout(fetchFn, `${base}/download-service/files/activity/${encodeURIComponent(String(activityId))}`, {
-    method: 'GET',
-    headers: authHeaders(env, accessToken, { 'Accept': '*/*' })
-  });
-  if (!resp.ok) {
-    const detail = await resp.text().catch(() => '');
-    throw garminError(`Garmin Aktivitäts-Download fehlgeschlagen (${resp.status}): ${detail.slice(0, 160)}`, resp.status);
-  }
-  return resp;
-}

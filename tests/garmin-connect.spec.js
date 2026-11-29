@@ -54,19 +54,6 @@ test('refuses to export an exercise without an explicit Garmin catalog mapping',
   expect(result).toContain('Unbekannte Übung');
 });
 
-test('downloads the selected workout as Connect JSON from the app UI', async ({page}) => {
-  await openApp(page);
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByRole('button', { name: /Connect-Workout/ }).click()
-  ]);
-  expect(download.suggestedFilename()).toBe('ironlog-ua-connect.json');
-  const fs = require('node:fs/promises');
-  const payload = JSON.parse(await fs.readFile(await download.path(), 'utf8'));
-  expect(payload.sportType.sportTypeKey).toBe('strength_training');
-  expect(payload.workoutSegments[0].workoutSteps.length).toBeGreaterThan(0);
-});
-
 test('builds Garmin Connect workouts for Cardio and WOD formats (ENG, EMOM, AMRAP, For Time, Rounds) without skipLastRestStep', async ({page}) => {
   await openApp(page);
   const res = await page.evaluate(() => {

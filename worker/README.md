@@ -4,7 +4,7 @@
 | --- | --- |
 | **Zweck** | Persönlichen Cloudflare Worker (Free Tier) für den Zwei-Wege-Sync zwischen IRON.LOG und Garmin Connect einrichten, aktualisieren und betreiben |
 | **Zielgruppe** | Nutzer, die IRON.LOG auf Firefox Android, iOS oder Desktop mit einer Garmin-Uhr (z. B. Forerunner 245 Music) koppeln |
-| **Stand** | `v18` (geprüft am 2026-11-29) |
+| **Stand** | `v19` (geprüft am 2026-11-29) |
 
 ## Warum dieser Ordner existiert
 
@@ -115,7 +115,7 @@ npm --prefix worker run tail
 
 ## End-to-End-Prüfung (Firefox Android + Forerunner 245 Music)
 
-1. Öffne deine PWA-URL in Firefox auf Android und prüfe im Header unter `IRON.LOG`, dass die aktuelle Version (z. B. `v18`) aktiv ist.
+1. Öffne deine PWA-URL in Firefox auf Android und prüfe im Header unter `IRON.LOG`, dass die aktuelle Version (z. B. `v19`) aktiv ist.
 2. Prüfe unter **Einstellungen → Garmin** den grünen Verbindungsstatus und stelle Kalender-Planung (**Heute** / **Morgen** / **Aus**), **Bestehendes Garmin-Workout aktualisieren** und optional **Cardio- & WOD-Aktivitäten importieren** ein.
 3. Starte ein Training, teste nach Bedarf **Tauschen**, `↑`/`↓`-Reihenfolge oder Supersatz-Gruppen und tippe unten auf **„…“ an Garmin senden**. Der Toast bestätigt Upload/Aktualisierung und das eingeplante Datum.
 4. Synchronisiere die Uhr in der Garmin-Connect-App. Auf der Forerunner 245 Music erscheint die Einheit unter **Krafttraining → Trainingskalender**.
@@ -152,4 +152,3 @@ Alle Endpunkte erwarten den Header `Authorization: Bearer <IRONLOG_SYNC_TOKEN>`.
 ## Verwandte Dokumente
 
 - Projektüberblick, Build und Tests: [`README.md`](../README.md)
-- Offline-Wege (USB `.FIT`, Bluetooth, Connect-JSON) und Hardware-Checkliste: [`GARMIN-RELEASE-0.md`](../GARMIN-RELEASE-0.md)

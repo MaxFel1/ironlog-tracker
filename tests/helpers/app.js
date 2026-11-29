@@ -8,10 +8,6 @@ async function openApp(page) {
   await page.getByRole('button', {name:'Stats'}).click();
 }
 
-async function importFit(page, buffer, name = 'garmin-activity.fit') {
-  await page.locator('#garminActivityFile').setInputFiles({name, mimeType:'application/octet-stream', buffer});
-}
-
 async function readHistory(page) {
   return page.evaluate(() => JSON.parse(localStorage.getItem('ironlog_v1') || '{}').workoutHistory || []);
 }
@@ -33,16 +29,4 @@ async function planDays(page) {
   });
 }
 
-async function buildWorkout(page, dayIndex) {
-  return page.evaluate(index => {
-    const workout = GarminAdapter.planToWorkout(getDay(index), state.workoutHistory);
-    const bytes = GarminAdapter.workoutToFit(workout);
-    return {
-      name: workout.name,
-      exercises: workout.exercises.map(ex => ({name:ex.name, category:ex.category, code:ex.code, reps:ex.reps, timed:ex.timed})),
-      bytes: Array.from(bytes)
-    };
-  }, dayIndex);
-}
-
-module.exports = {buildWorkout, expectToast, importFit, openApp, planDays, readHistory};
+module.exports = {expectToast, openApp, planDays, readHistory};

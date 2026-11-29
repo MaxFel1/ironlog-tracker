@@ -20,9 +20,6 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="garmin-catalog.js"></script>
-<script src="garmin.js"></script>
-<script src="garmin-codec.js"></script>
-<script src="garmin-ble.js"></script>
 <script src="garmin-connect.js"></script>
 <script src="garmin-sync.js"></script>
 
@@ -1480,30 +1477,11 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     <div style="height:8px"></div>
     <button class="btn btn-secondary" onclick="exportCsv()"><svg class="ic"><use href="#ic-download"/></svg> Training als CSV (Excel)</button>
     <div style="height:8px"></div>
-    <button class="btn btn-secondary" onclick="pushActiveWorkoutToGarmin()"><svg class="ic"><use href="#ic-upload"/></svg> Workout an Garmin Connect senden (Cloudflare)</button>
+    <button class="btn btn-secondary" onclick="pushActiveWorkoutToGarmin()"><svg class="ic"><use href="#ic-upload"/></svg> Workout an Garmin Connect senden</button>
     <div style="height:8px"></div>
     <button class="btn btn-secondary" onclick="syncFromGarminCloud()"><svg class="ic"><use href="#ic-download"/></svg> Trainings von Garmin Connect synchronisieren</button>
     <div id="garminCloudStatus" style="font-size:12px; color:var(--text-faint); line-height:1.5; margin-top:6px;">
       Verbinde dein Garmin-Konto unter Einstellungen → Garmin. Funktioniert auch in Firefox auf Android und synct direkt mit deiner Forerunner 245 Music.
-    </div>
-    <div style="height:8px"></div>
-    <button class="btn btn-secondary" onclick="exportGarminWorkout()"><svg class="ic"><use href="#ic-download"/></svg> Garmin-Workout (.FIT) herunterladen</button>
-    <div style="font-size:12px; color:var(--text-faint); line-height:1.5; margin-top:6px;">
-      FIT für die direkte Übertragung oder USB: Datei nach <em>Garmin/NewFiles</em> kopieren und die Uhr neu starten. Garmin Connect Web nimmt Workout-FIT-Dateien nicht an.
-    </div>
-    <button class="btn btn-secondary" onclick="exportGarminConnectWorkout()"><svg class="ic"><use href="#ic-download"/></svg> Connect-Workout (.json) exportieren</button>
-    <div style="font-size:12px; color:var(--text-faint); line-height:1.5; margin-top:6px;">
-      JSON in Garmin Connect mit einer Import-Erweiterung wie „Garmin Workout Importer“ importieren, dann in der Garmin-Connect-App mit der Uhr synchronisieren. Die Erweiterung ist ein Drittanbieter und erhält Zugriff auf dein Connect-Konto. Garmin Connect bietet selbst keinen JSON-Workout-Import.
-    </div>
-    <button class="btn btn-secondary" onclick="sendWorkoutToWatch()"><svg class="ic"><use href="#ic-upload"/></svg> Workout an die Uhr senden (Bluetooth)</button>
-    <div id="bleStatus" style="font-size:12px; color:var(--text-faint); line-height:1.5; margin-top:6px;"></div>
-    <div style="font-size:12px; color:var(--text-faint); line-height:1.5; margin-top:6px;">
-      Überträgt das Workout direkt per Bluetooth an eine Garmin-Uhr (Chrome, Edge oder Android). Die Uhr muss dafür im Kopplungsmodus sein (Menü → Bluetooth → Kopplung), sonst sendet sie keine Geräteanzeige. Alternativ USB-Kabel und <em>Garmin/NewFiles</em>.
-    </div>
-    <button class="btn btn-secondary" onclick="document.getElementById('garminActivityFile').click()"><svg class="ic"><use href="#ic-upload"/></svg> Garmin-Aktivität importieren (.FIT)</button>
-    <input type="file" id="garminActivityFile" accept=".fit,.FIT,application/octet-stream" style="display:none" onchange="importGarminActivity(event)">
-    <div style="font-size:12px; color:var(--text-faint); line-height:1.5; margin-top:6px;">
-      In Garmin Connect Web bei der Aktivität „Original exportieren“ (.FIT), dann hier auswählen. Kraftsätze, Gewicht, Wiederholungen und verfügbare Aktivitätswerte werden übernommen; dieselbe Datei wird nur einmal importiert.
     </div>
     <div style="height:8px"></div>
     <button class="btn btn-secondary" onclick="document.getElementById('importFile').click()"><svg class="ic"><use href="#ic-upload"/></svg> Import (JSON)</button>
@@ -2643,7 +2621,7 @@ const FOOD_DB = [
    STATE & STORAGE
    ================================================================= */
 const STORAGE_KEY = "ironlog_v1";
-const APP_VERSION = "v18";
+const APP_VERSION = "v19";
 window.APP_VERSION = APP_VERSION;
 
 /* --- FEEDBACK-KONFIGURATION ---------------------------------------
@@ -7848,89 +7826,6 @@ async function syncFromGarminCloud() {
     showToast(msg, true);
   } finally {
     garminSyncBusy = false;
-  }
-}
-
-function exportGarminConnectWorkout() {
-  try {
-    const result = GarminConnectAdapter.downloadWorkout(getGarminExportDay(), state.workoutHistory);
-    const limitNote = result.stepCount > 50 ? ` · Hinweis: ${result.stepCount} Schritte (>50-Limit der Forerunner 245).` : '';
-    showToast(`✓ Connect-Workout-JSON erstellt (${result.bytes} Bytes).${limitNote}`, result.stepCount > 50);
-  } catch (err) {
-    showToast(err.message || 'Connect-Export fehlgeschlagen.', true);
-  }
-}
-
-function exportGarminWorkout() {
-  try {
-    const result = GarminAdapter.exportWorkout(getGarminExportDay(), state.workoutHistory);
-    const unmapped = result.unmapped.length
-      ? ` ${result.unmapped.length} Übung(en) werden als benutzerdefinierte Garmin-Übungen exportiert.`
-      : '';
-    const limitNote = result.stepLimitWarning ? ` Hinweis: ${result.stepCount} Schritte (>50-Limit der Forerunner 245).` : '';
-    showToast(`✓ FIT-Datei erstellt (${result.bytes} Bytes).${unmapped}${limitNote}`, Boolean(result.stepLimitWarning));
-  } catch (err) {
-    showToast(err.message || 'Garmin-Export fehlgeschlagen.', true);
-  }
-}
-async function sendWorkoutToWatch() {
-  const status = document.getElementById('bleStatus');
-  if (!GarminBle || !GarminBle.isSupported()) {
-    showToast('Web Bluetooth fehlt – nutze Garmin Connect Sync (Cloudflare) oder Chrome/Edge.', true);
-    return;
-  }
-  let device;
-  try {
-    device = await GarminBle.requestDevice();
-  } catch (err) {
-    if (err && err.name === 'NotFoundError') {
-      status.textContent = 'Auswahl abgebrochen.';
-      return;
-    }
-    const reason = err ? `${err.name || 'Fehler'}: ${err.message || 'keine weiteren Angaben'}` : 'unbekannter Fehler';
-    status.textContent = `Gerät nicht verbunden – ${reason}`;
-    showToast(`Uhr nicht verbunden (${reason}).`, true);
-    return;
-  }
-  try {
-    const workout = GarminAdapter.planToWorkout(getGarminExportDay(), state.workoutHistory);
-    const stepCount = GarminAdapter.countWorkoutSteps(workout);
-    const bytes = GarminAdapter.workoutToFit(workout);
-    status.textContent = `Übertragung läuft … 0 %`;
-    const result = await GarminBle.pushWorkout(device, bytes, {
-      onProgress: (sent, total) => { status.textContent = `Übertragung läuft … ${Math.round(sent / total * 100)} %`; }
-    });
-    const limitNote = stepCount > 50 ? ` (Hinweis: ${stepCount} Schritte > 50-Limit)` : '';
-    status.textContent = `✓ ${result.bytes} Bytes an die Uhr übertragen.${limitNote}`;
-    showToast(`✓ Workout an die Uhr übertragen.${limitNote}`, stepCount > 50);
-  } catch (err) {
-    status.textContent = `Fehlgeschlagen: ${err.message || err}`;
-    showToast(err.message || 'Übertragung an die Uhr fehlgeschlagen.', true);
-  }
-}
-
-async function importGarminActivity(event) {
-  const input = event.currentTarget || event.target;
-  const file = input.files && input.files[0];
-  if (!file) return;
-  try {
-    const result = await GarminAdapter.importActivityFile(file, state.workoutHistory, state.plans);
-    if (result.duplicate) {
-      showToast('Diese Garmin-FIT-Aktivität wurde bereits importiert.');
-      return;
-    }
-    state.workoutHistory.push(result.entry);
-    sortWorkoutHistory();
-    saveState();
-    const activeView = document.querySelector('.view.active')?.id;
-    if (activeView === 'view-progress') renderProgress();
-    if (activeView === 'view-today') renderToday();
-    if (activeView === 'view-training') renderTraining();
-    showToast(`✓ Garmin-Training importiert: ${result.entry.garmin.totalSets} Sätze.`);
-  } catch (err) {
-    showToast(err.message || 'Garmin-Aktivität konnte nicht importiert werden.', true);
-  } finally {
-    input.value = '';
   }
 }
 
