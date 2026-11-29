@@ -577,3 +577,54 @@ test('GarminSync prioritizes activePlanId, resolves category-only FR245M sets, a
   const history = await readHistory(page);
   expect(history.map(h => h.date)).toEqual(['2026-11-20', '2026-11-29']);
 });
+
+test('Cloudflare Worker supports Garmin 2026 DI OAuth2 tokens and auto-refreshes via diauth on expired JWT / 401', async () => {
+  const { handleRequest } = await loadWorkerModule();
+  const makeJwt = (expSec, clientId = 'GARMIN_CONNECT_MOBILE_ANDROID_DI_2025Q2') => {
+    const hdr = Buffer.from(JSON.stringify({ alg: 'RS256' })).toString('base64url');
+    const pay = Buffer.from(JSON.stringify({ exp: expSec, client_id: clientId })).toString('base64url');
+    return `${hdr}.${pay}.sig`;
+  };
+  const expiredJwt = makeJwt(Math.floor(Date.now() / 1000) - 60);
+  const freshJwt = makeJwt(Math.floor(Date.now() / 1000) + 3600);
+  const env = {
+    IRONLOG_SYNC_TOKEN: 'di-test-secret',
+    GARMIN_DI_TOKEN: expiredJwt,
+    GARMIN_DI_REFRESH_TOKEN: 'refresh-tok-1',
+    GARMIN_DI_CLIENT_ID: 'GARMIN_CONNECT_MOBILE_ANDROID_DI_2025Q2',
+    GARMIN_DOMAIN: 'garmin.com'
+  };
+
+  // Health reports configured with DI tokens
+  const health = await handleRequest(new Request('https://worker.example/api/health', {
+    headers: { Authorization: 'Bearer di-test-secret' }
+  }), env);
+  expect(health.status).toBe(200);
+  expect(await health.json()).toMatchObject({ ok: true, garminConfigured: true });
+
+  // Expired DI JWT triggers Basic-auth refresh to diauth.garmin.com, then calls connectapi with fresh token
+  let refreshCalls = 0;
+  let apiAuthSeen = null;
+  const mockFetch = async (url, init = {}) => {
+    const u = String(url);
+    if (u === 'https://diauth.garmin.com/di-oauth2-service/oauth/token') {
+      refreshCalls++;
+      expect(init.headers.Authorization).toBe(`Basic ${Buffer.from('GARMIN_CONNECT_MOBILE_ANDROID_DI_2025Q2:').toString('base64')}`);
+      expect(init.body).toContain('grant_type=refresh_token');
+      expect(init.body).toContain('refresh_token=refresh-tok-1');
+      return new Response(JSON.stringify({ access_token: freshJwt, refresh_token: 'refresh-tok-2', expires_in: 3600 }), { status: 200 });
+    }
+    if (u.includes('/activitylist-service/activities/search/activities')) {
+      apiAuthSeen = init.headers.Authorization;
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    return new Response('not found', { status: 404 });
+  };
+
+  const resp = await handleRequest(new Request('https://worker.example/api/activities?limit=3', {
+    headers: { Authorization: 'Bearer di-test-secret' }
+  }), env, null, mockFetch);
+  expect(resp.status).toBe(200);
+  expect(refreshCalls).toBe(1);
+  expect(apiAuthSeen).toBe(`Bearer ${freshJwt}`);
+});

@@ -1,17 +1,29 @@
 /* Web Crypto helpers for IRON.LOG Garmin Sync Worker:
    - Constant-time bearer token verification
-   - OAuth 1.0a HMAC-SHA1 request signing (Web Crypto)
-   - Garmin OAuth1 -> OAuth2 access token exchange (+ optional KV cache) */
+   - Garmin 2026 DI OAuth2 access token + refresh_token flow (diauth.garmin.com)
+   - Legacy OAuth 1.0a HMAC-SHA1 -> OAuth2 exchange (backwards compatible)
+   - Optional KV cache + isolate-level in-memory cache */
 
-const GARMIN_MOBILE_UA = 'com.garmin.android.apps.connectmobile';
+const GARMIN_MOBILE_UA = 'GCM-Android-5.23';
+const GARMIN_NATIVE_HEADERS = {
+  'User-Agent': GARMIN_MOBILE_UA,
+  'X-Garmin-User-Agent': 'com.garmin.android.apps.connectmobile/5.23; ; Google/sdk_gphone64_arm64/google; Android/33; Dalvik/2.1.0',
+  'X-Garmin-Paired-App-Version': '10861',
+  'X-Garmin-Client-Platform': 'Android',
+  'X-App-Ver': '10861',
+  'X-Lang': 'en',
+  'X-GCExperience': 'GC5',
+  'Accept-Language': 'en-US,en;q=0.9'
+};
 const OAUTH_CONSUMER_URL = 'https://thegarth.s3.amazonaws.com/oauth_consumer.json';
 const KV_OAUTH2_KEY = 'garmin_oauth2_token_v1';
+const KV_DI_KEY = 'garmin_di_token_v1';
 const KV_CONSUMER_KEY = 'garmin_oauth_consumer_v1';
 const DEFAULT_UPSTREAM_TIMEOUT_MS = 15_000;
 
 // Isolate-level in-memory caches (helps when KV TOKEN_CACHE is not bound on free tier)
 let memConsumerCache = null; // { consumerKey, consumerSecret, expiresAt }
-const memTokenCache = new Map(); // `${domain}:${oauth1Token}` -> { access_token, expires_at }
+const memTokenCache = new Map(); // cacheKey -> { access_token, refresh_token?, client_id?, expires_at }
 
 export async function fetchWithTimeout(fetchFn, url, init = {}, timeoutMs = DEFAULT_UPSTREAM_TIMEOUT_MS) {
   if (init?.signal || typeof AbortController !== 'function' || !(timeoutMs > 0)) {
@@ -48,6 +60,26 @@ function randomHex(byteCount) {
   const buf = new Uint8Array(byteCount);
   crypto.getRandomValues(buf);
   return Array.from(buf, b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function decodeJwtPayload(token) {
+  if (typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length < 2) return null;
+  try {
+    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+    return JSON.parse(atob(padded));
+  } catch (_) {
+    return null;
+  }
+}
+
+function jwtExpiresAtMs(token, fallbackSec = 3600) {
+  const payload = decodeJwtPayload(token);
+  const exp = Number(payload?.exp);
+  if (Number.isFinite(exp) && exp > 0) return exp * 1000;
+  return Date.now() + fallbackSec * 1000;
 }
 
 /**
@@ -151,17 +183,6 @@ async function resolveConsumerCredentials(env, fetchFn) {
   return creds;
 }
 
-function memTokenKey(env) {
-  return `${normalizeGarminDomain(env?.GARMIN_DOMAIN)}:${env?.GARMIN_OAUTH1_TOKEN || ''}`;
-}
-
-export async function invalidateGarminAccessToken(env) {
-  memTokenCache.delete(memTokenKey(env));
-  if (env?.TOKEN_CACHE && typeof env.TOKEN_CACHE.delete === 'function') {
-    await env.TOKEN_CACHE.delete(KV_OAUTH2_KEY).catch(() => {});
-  }
-}
-
 export function normalizeGarminDomain(rawDomain) {
   const cleaned = String(rawDomain || 'garmin.com')
     .trim()
@@ -170,19 +191,157 @@ export function normalizeGarminDomain(rawDomain) {
   return cleaned || 'garmin.com';
 }
 
+export function isGarminConfigured(env) {
+  if (!env) return false;
+  return Boolean(
+    env.GARMIN_DI_TOKEN ||
+    (env.GARMIN_DI_REFRESH_TOKEN && env.GARMIN_DI_CLIENT_ID) ||
+    env.GARMIN_OAUTH2_TOKEN ||
+    (env.GARMIN_OAUTH1_TOKEN && env.GARMIN_OAUTH1_SECRET)
+  );
+}
+
+export function canRefreshGarminToken(env) {
+  if (!env) return false;
+  return Boolean(
+    (env.GARMIN_DI_REFRESH_TOKEN && env.GARMIN_DI_CLIENT_ID) ||
+    (!env.GARMIN_OAUTH2_TOKEN && !env.GARMIN_DI_TOKEN && env.GARMIN_OAUTH1_TOKEN && env.GARMIN_OAUTH1_SECRET)
+  );
+}
+
+function memTokenKey(env) {
+  const domain = normalizeGarminDomain(env?.GARMIN_DOMAIN);
+  if (env?.GARMIN_DI_REFRESH_TOKEN || env?.GARMIN_DI_TOKEN) {
+    return `di:${domain}:${env.GARMIN_DI_CLIENT_ID || ''}:${(env.GARMIN_DI_REFRESH_TOKEN || env.GARMIN_DI_TOKEN || '').slice(0, 24)}`;
+  }
+  return `o1:${domain}:${env?.GARMIN_OAUTH1_TOKEN || ''}`;
+}
+
+export async function invalidateGarminAccessToken(env) {
+  const key = memTokenKey(env);
+  const existing = memTokenCache.get(key);
+  if (existing && existing.refresh_token) {
+    // Keep any rotated refresh_token, only expire the access_token
+    memTokenCache.set(key, { ...existing, access_token: null, expires_at: 0 });
+  } else {
+    memTokenCache.delete(key);
+  }
+  if (env?.TOKEN_CACHE && typeof env.TOKEN_CACHE.delete === 'function') {
+    await env.TOKEN_CACHE.delete(KV_OAUTH2_KEY).catch(() => {});
+    if (env.GARMIN_DI_REFRESH_TOKEN && typeof env.TOKEN_CACHE.get === 'function') {
+      const cached = await env.TOKEN_CACHE.get(KV_DI_KEY, { type: 'json' }).catch(() => null);
+      if (cached && cached.refresh_token) {
+        await env.TOKEN_CACHE.put(KV_DI_KEY, JSON.stringify({ ...cached, access_token: null, expires_at: 0 })).catch(() => {});
+      } else {
+        await env.TOKEN_CACHE.delete(KV_DI_KEY).catch(() => {});
+      }
+    }
+  }
+}
+
+async function getDiAccessToken(env, fetchFn, options) {
+  const domain = normalizeGarminDomain(env.GARMIN_DOMAIN);
+  const cacheKey = memTokenKey(env);
+  const hasKv = Boolean(env.TOKEN_CACHE && typeof env.TOKEN_CACHE.get === 'function');
+
+  let cached = null;
+  if (hasKv) {
+    cached = await env.TOKEN_CACHE.get(KV_DI_KEY, { type: 'json' }).catch(() => null);
+  } else {
+    cached = memTokenCache.get(cacheKey) || null;
+  }
+
+  // 1) Return cached refreshed access token if still valid
+  if (!options.forceRefresh && cached?.access_token && Number(cached.expires_at) > Date.now() + 60_000) {
+    return cached.access_token;
+  }
+
+  // 2) Return configured initial GARMIN_DI_TOKEN if still valid and not forcing refresh
+  if (!options.forceRefresh && env.GARMIN_DI_TOKEN) {
+    const expMs = jwtExpiresAtMs(env.GARMIN_DI_TOKEN, 3600);
+    if (expMs > Date.now() + 60_000) {
+      return env.GARMIN_DI_TOKEN;
+    }
+  }
+
+  // 3) Refresh via diauth.{domain}/di-oauth2-service/oauth/token
+  const refreshToken = cached?.refresh_token || env.GARMIN_DI_REFRESH_TOKEN;
+  const clientId = cached?.client_id || env.GARMIN_DI_CLIENT_ID || decodeJwtPayload(env.GARMIN_DI_TOKEN)?.client_id;
+  if (!refreshToken || !clientId) {
+    if (env.GARMIN_DI_TOKEN && !options.forceRefresh) return env.GARMIN_DI_TOKEN;
+    const err = new Error('Garmin DI-Token abgelaufen und kein GARMIN_DI_REFRESH_TOKEN / GARMIN_DI_CLIENT_ID hinterlegt.');
+    err.status = 401;
+    throw err;
+  }
+
+  const tokenUrl = `https://diauth.${domain}/di-oauth2-service/oauth/token`;
+  const resp = await fetchWithTimeout(fetchFn, tokenUrl, {
+    method: 'POST',
+    headers: {
+      ...GARMIN_NATIVE_HEADERS,
+      'Authorization': `Basic ${btoa(`${clientId}:`)}`,
+      'Accept': 'application/json',
+      'Content-Type': 'application/x-www-form-urlencoded',
+      'Cache-Control': 'no-cache'
+    },
+    body: new URLSearchParams({
+      grant_type: 'refresh_token',
+      client_id: clientId,
+      refresh_token: refreshToken
+    }).toString()
+  });
+
+  if (!resp.ok) {
+    const detail = await resp.text().catch(() => '');
+    const hint = resp.status === 401 || resp.status === 400
+      ? ' Bitte Garmin-Login über setup-testrun.sh neu ausführen.'
+      : '';
+    const err = new Error(`Garmin DI-Token-Refresh fehlgeschlagen (${resp.status}): ${detail.slice(0, 160)}${hint}`);
+    err.status = resp.status;
+    throw err;
+  }
+
+  const data = await resp.json();
+  if (!data?.access_token) {
+    throw new Error('Garmin DI-Refresh-Antwort enthält keinen access_token.');
+  }
+
+  const nextClientId = decodeJwtPayload(data.access_token)?.client_id || clientId;
+  const nextRefresh = data.refresh_token || refreshToken;
+  const expiresAt = jwtExpiresAtMs(data.access_token, Number(data.expires_in) || 3600);
+  const entry = {
+    access_token: data.access_token,
+    refresh_token: nextRefresh,
+    client_id: nextClientId,
+    expires_at: expiresAt
+  };
+
+  if (hasKv && typeof env.TOKEN_CACHE.put === 'function') {
+    // Store longer than access token so rotated refresh_token survives
+    await env.TOKEN_CACHE.put(KV_DI_KEY, JSON.stringify(entry), { expirationTtl: 86400 * 30 }).catch(() => {});
+  } else {
+    memTokenCache.set(cacheKey, entry);
+  }
+
+  return data.access_token;
+}
+
 /**
- * Obtain a valid Garmin Connect OAuth2 Bearer access token.
+ * Obtain a valid Garmin Connect Bearer access token.
  * Priority:
- *  1) Direct GARMIN_OAUTH2_TOKEN secret (optional, e.g. quick testing)
- *  2) Cached OAuth2 token in optional KV binding TOKEN_CACHE or isolate memory (unless forceRefresh)
- *  3) Exchange GARMIN_OAUTH1_TOKEN + GARMIN_OAUTH1_SECRET (+ optional GARMIN_MFA_TOKEN) for fresh OAuth2 token
+ *  1) Garmin 2026 DI OAuth2 tokens (GARMIN_DI_TOKEN / GARMIN_DI_REFRESH_TOKEN + GARMIN_DI_CLIENT_ID)
+ *  2) Direct GARMIN_OAUTH2_TOKEN secret
+ *  3) Legacy OAuth1 -> OAuth2 exchange (GARMIN_OAUTH1_TOKEN + GARMIN_OAUTH1_SECRET)
  */
 export async function getGarminAccessToken(env, fetchFn = fetch, options = {}) {
+  if (env.GARMIN_DI_TOKEN || (env.GARMIN_DI_REFRESH_TOKEN && env.GARMIN_DI_CLIENT_ID)) {
+    return getDiAccessToken(env, fetchFn, options);
+  }
   if (env.GARMIN_OAUTH2_TOKEN) {
     return env.GARMIN_OAUTH2_TOKEN;
   }
   if (!env.GARMIN_OAUTH1_TOKEN || !env.GARMIN_OAUTH1_SECRET) {
-    const err = new Error('Garmin-Zugangsdaten fehlen im Worker (GARMIN_OAUTH1_TOKEN / GARMIN_OAUTH1_SECRET).');
+    const err = new Error('Garmin-Zugangsdaten fehlen im Worker (GARMIN_DI_TOKEN / GARMIN_DI_REFRESH_TOKEN oder GARMIN_OAUTH1_TOKEN).');
     err.httpStatus = 503;
     throw err;
   }
@@ -190,16 +349,13 @@ export async function getGarminAccessToken(env, fetchFn = fetch, options = {}) {
   const cacheKey = memTokenKey(env);
   const hasKv = Boolean(env.TOKEN_CACHE && typeof env.TOKEN_CACHE.get === 'function');
 
-  // Optional KV cache check (takes precedence when configured)
   if (!options.forceRefresh && hasKv) {
     try {
       const cached = await env.TOKEN_CACHE.get(KV_OAUTH2_KEY, { type: 'json' });
       if (cached && cached.access_token && Number(cached.expires_at) > Date.now() + 60_000) {
         return cached.access_token;
       }
-    } catch (_) {
-      // Cache miss or KV error: fall through to fresh exchange
-    }
+    } catch (_) {}
   } else if (!options.forceRefresh && !hasKv) {
     const mem = memTokenCache.get(cacheKey);
     if (mem && mem.access_token && Number(mem.expires_at) > Date.now() + 60_000) {
@@ -226,7 +382,7 @@ export async function getGarminAccessToken(env, fetchFn = fetch, options = {}) {
     method: 'POST',
     headers: {
       'Authorization': authHeader,
-      'User-Agent': GARMIN_MOBILE_UA,
+      'User-Agent': 'com.garmin.android.apps.connectmobile',
       'Content-Type': 'application/x-www-form-urlencoded',
       'Accept': 'application/json'
     },
@@ -236,7 +392,7 @@ export async function getGarminAccessToken(env, fetchFn = fetch, options = {}) {
   if (!resp.ok) {
     const detail = await resp.text().catch(() => '');
     const hint = resp.status === 401
-      ? ' OAuth1-Token ist abgelaufen oder ungültig – bitte per garth neu erzeugen.'
+      ? ' OAuth1-Token ist abgelaufen oder ungültig – bitte neu anmelden.'
       : '';
     const err = new Error(`Garmin OAuth2-Token-Austausch fehlgeschlagen (${resp.status}): ${detail.slice(0, 160)}${hint}`);
     err.status = resp.status;
@@ -264,4 +420,4 @@ export async function getGarminAccessToken(env, fetchFn = fetch, options = {}) {
   return tokenData.access_token;
 }
 
-export { GARMIN_MOBILE_UA };
+export { GARMIN_MOBILE_UA, GARMIN_NATIVE_HEADERS };

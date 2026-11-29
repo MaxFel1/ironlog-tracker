@@ -3,7 +3,7 @@
    - List recent strength activities + fetch exerciseSets
    - Stream original activity FIT archive */
 
-import { fetchWithTimeout, GARMIN_MOBILE_UA, normalizeGarminDomain } from './oauth.js';
+import { fetchWithTimeout, GARMIN_NATIVE_HEADERS, normalizeGarminDomain } from './oauth.js';
 
 function apiHost(env) {
   return `connectapi.${normalizeGarminDomain(env?.GARMIN_DOMAIN)}`;
@@ -26,8 +26,8 @@ function apiBase(env) {
 
 function authHeaders(env, accessToken, extra = {}) {
   return {
+    ...GARMIN_NATIVE_HEADERS,
     'Authorization': `Bearer ${accessToken}`,
-    'User-Agent': GARMIN_MOBILE_UA,
     'DI-Backend': apiHost(env),
     'Accept': 'application/json',
     ...extra

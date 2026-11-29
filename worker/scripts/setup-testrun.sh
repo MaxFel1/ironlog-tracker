@@ -1,92 +1,111 @@
 #!/usr/bin/env bash
 # Geführtes Setup für den IRON.LOG Garmin Sync Testrun (Cloudflare Workers Free Tier).
-# Nutzung: npm --prefix worker run setup
+# Nutzung:
+#   npm --prefix worker run setup:temp   (temporärer Preview-Account, 60 Min, ohne Cloudflare-Login)
+#   npm --prefix worker run setup        (eigener Cloudflare-Account via wrangler login / CLOUDFLARE_API_TOKEN)
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKER_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$WORKER_DIR"
 
+USE_TEMP=0
+for arg in "$@"; do
+  case "$arg" in
+    --temporary|--temp) USE_TEMP=1 ;;
+    -h|--help)
+      echo "Nutzung: bash scripts/setup-testrun.sh [--temporary]"
+      exit 0
+      ;;
+  esac
+done
+
+TMP_SECRETS="$(mktemp)"
+chmod 600 "$TMP_SECRETS"
+cleanup() { rm -f "$TMP_SECRETS"; }
+trap cleanup EXIT
+
 echo "=== IRON.LOG · Garmin Sync Testrun Setup ==="
+if [ "$USE_TEMP" -eq 1 ]; then
+  echo "Modus: Temporäres Cloudflare-Deployment (--temporary, 60 Min aktiv, inkl. Claim-URL)"
+else
+  echo "Modus: Dauerhaftes Deployment (Cloudflare-Konto)"
+fi
 echo
 
 # 1. Wrangler-Abhängigkeiten sicherstellen
 if [ ! -x "$WORKER_DIR/node_modules/.bin/wrangler" ]; then
-  echo "[1/5] Installiere Worker-Abhängigkeiten (wrangler)..."
+  echo "[1/4] Installiere Worker-Abhängigkeiten (wrangler)..."
   npm install --no-fund --no-audit
 else
-  echo "[1/5] Wrangler ist bereits lokal installiert."
+  echo "[1/4] Wrangler ist lokal bereit."
 fi
 
-# 2. Cloudflare-Anmeldung prüfen
-echo "[2/5] Prüfe Cloudflare-Anmeldung..."
-if ! npx wrangler whoami >/dev/null 2>&1; then
-  echo "Nicht bei Cloudflare angemeldet — starte 'wrangler login' im Browser..."
-  npx wrangler login
+# 2. Bei dauerhaftem Modus: Cloudflare-Anmeldung prüfen (mit echtem TTY)
+if [ "$USE_TEMP" -eq 0 ]; then
+  echo "[2/4] Prüfe Cloudflare-Anmeldung..."
+  if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] && ! ./node_modules/.bin/wrangler whoami >/dev/null 2>&1; then
+    echo "Nicht bei Cloudflare angemeldet — starte 'wrangler login'..."
+    ./node_modules/.bin/wrangler login
+  fi
+else
+  echo "[2/4] Überspringe Cloudflare-Login (--temporary)."
 fi
 
-# 3. Worker deployen & URL auslesen
-echo "[3/5] Deploye Cloudflare Worker (Free Tier)..."
-DEPLOY_OUT="$(npx wrangler deploy 2>&1 | tee /dev/stderr)"
-WORKER_URL="$(printf '%s\n' "$DEPLOY_OUT" | grep -Eo 'https://[a-zA-Z0-9._-]+\.workers\.dev' | head -n 1 || true)"
-if [ -z "$WORKER_URL" ]; then
-  read -r -p "Worker-URL aus der Ausgabe oben (https://...workers.dev): " WORKER_URL
-fi
-WORKER_URL="${WORKER_URL%/}"
-echo "Worker-URL: $WORKER_URL"
-echo
-
-# 4. Persönliches IRONLOG_SYNC_TOKEN erzeugen & als Secret setzen
-echo "[4/5] Erzeuge persönliches IRONLOG_SYNC_TOKEN & speichere als Worker Secret..."
+# 3. Sync-Token erzeugen & Garmin DI OAuth2 Tokens via garminconnect (>=0.3, curl_cffi) abrufen
+echo "[3/4] Garmin Connect Login (einmalig lokal via garminconnect + curl_cffi, Passwort wird nirgends gespeichert)..."
 SYNC_TOKEN="$(node -e "console.log(require('node:crypto').randomBytes(24).toString('hex'))")"
-printf '%s' "$SYNC_TOKEN" | npx wrangler secret put IRONLOG_SYNC_TOKEN >/dev/null
-echo "✓ IRONLOG_SYNC_TOKEN im Worker hinterlegt."
-echo
 
-# 5. Garmin OAuth1-Tokens über isoliertes Python-venv abrufen & als Secrets setzen
-echo "[5/5] Garmin Connect Login (einmalig lokal, Passwort wird nirgends gespeichert)..."
 VENV_DIR="$WORKER_DIR/.venv"
 if [ ! -x "$VENV_DIR/bin/python" ]; then
   python3 -m venv "$VENV_DIR"
 fi
-if ! "$VENV_DIR/bin/python" -c "import garth" >/dev/null 2>&1; then
-  echo "Installiere 'garth' in $VENV_DIR..."
-  "$VENV_DIR/bin/pip" install --quiet garth
+if ! "$VENV_DIR/bin/python" -c "import garminconnect, curl_cffi" >/dev/null 2>&1; then
+  echo "Installiere 'garminconnect' + 'curl_cffi' in $VENV_DIR..."
+  "$VENV_DIR/bin/pip" install --quiet --upgrade garminconnect curl_cffi
 fi
 
 TOKENS_JSON="$("$VENV_DIR/bin/python" "$SCRIPT_DIR/get-garmin-tokens.py" --json)"
 
-OAUTH1_TOKEN="$(printf '%s' "$TOKENS_JSON" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); process.stdout.write(d.oauth1_token || '')")"
-OAUTH1_SECRET="$(printf '%s' "$TOKENS_JSON" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); process.stdout.write(d.oauth1_secret || '')")"
-MFA_TOKEN="$(printf '%s' "$TOKENS_JSON" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); process.stdout.write(d.mfa_token || '')")"
-
-if [ -z "$OAUTH1_TOKEN" ] || [ -z "$OAUTH1_SECRET" ]; then
-  echo "Fehler: Garmin OAuth1-Tokens konnten nicht gelesen werden." >&2
-  exit 1
-fi
-
-printf '%s' "$OAUTH1_TOKEN" | npx wrangler secret put GARMIN_OAUTH1_TOKEN >/dev/null
-printf '%s' "$OAUTH1_SECRET" | npx wrangler secret put GARMIN_OAUTH1_SECRET >/dev/null
-if [ -n "$MFA_TOKEN" ]; then
-  printf '%s' "$MFA_TOKEN" | npx wrangler secret put GARMIN_MFA_TOKEN >/dev/null
-  echo "✓ GARMIN_OAUTH1_TOKEN, GARMIN_OAUTH1_SECRET und GARMIN_MFA_TOKEN hinterlegt."
-else
-  echo "✓ GARMIN_OAUTH1_TOKEN und GARMIN_OAUTH1_SECRET hinterlegt."
-fi
-
-# Live Health Check
+# Alle Secrets atomar in temporäre 0600-JSON-Datei schreiben (wird per trap sofort gelöscht)
+printf '%s' "$TOKENS_JSON" | node -e "
+  const fs = require('node:fs');
+  const data = JSON.parse(fs.readFileSync(0, 'utf8'));
+  if (!data.di_token) {
+    console.error('Fehler: Garmin DI Token fehlt.');
+    process.exit(1);
+  }
+  const secrets = {
+    IRONLOG_SYNC_TOKEN: process.argv[2],
+    GARMIN_DI_TOKEN: data.di_token
+  };
+  if (data.di_refresh_token) secrets.GARMIN_DI_REFRESH_TOKEN = data.di_refresh_token;
+  if (data.di_client_id) secrets.GARMIN_DI_CLIENT_ID = data.di_client_id;
+  fs.writeFileSync(process.argv[1], JSON.stringify(secrets), { mode: 0o600 });
+" "$TMP_SECRETS" "$SYNC_TOKEN"
+echo "✓ Garmin DI-Tokens & IRONLOG_SYNC_TOKEN vorbereitet."
 echo
-echo "Prüfe Live-Verbindung ($WORKER_URL/api/health)..."
-HEALTH_RESP="$(curl -sS -H "Authorization: Bearer $SYNC_TOKEN" "$WORKER_URL/api/health")"
-echo "Antwort: $HEALTH_RESP"
+
+# 4. Worker + alle Secrets in EINEM interaktiven Deploy (echtes TTY, keine Pipe!) hochladen
+echo "[4/4] Deploye Cloudflare Worker inkl. Secrets..."
+if [ "$USE_TEMP" -eq 1 ]; then
+  echo "(Beim ersten Mal bittet Cloudflare um Zustimmung zu den ToS: einfach 'yes' eingeben.)"
+  ./node_modules/.bin/wrangler deploy --temporary --secrets-file "$TMP_SECRETS"
+else
+  ./node_modules/.bin/wrangler deploy --secrets-file "$TMP_SECRETS"
+fi
 
 echo
 echo "================================================================"
 echo "FERTIG FÜR DEN TESTRUN (Firefox auf Android + Forerunner 245M):"
 echo "================================================================"
-echo "App-URL (nach git push):  https://jo3rg.github.io/ironlog-tracker/"
-echo "Worker-URL:               $WORKER_URL"
+echo "App-URL:                  https://jo3rg.github.io/ironlog-tracker/"
+echo "Worker-URL:               siehe 'https://...workers.dev' direkt oben"
 echo "Persönliches Sync-Token:  $SYNC_TOKEN"
+if [ "$USE_TEMP" -eq 1 ]; then
+  echo "Hinweis:                  Temporärer Worker läuft 60 Min — zum dauerhaften"
+  echo "                          Übernehmen die Claim-URL oben im Browser öffnen."
+fi
 echo
 echo "In IRON.LOG -> Einstellungen (⚙) -> Garmin Sync (Cloudflare Worker):"
 echo "  1) Worker-URL und Sync-Token eintragen"

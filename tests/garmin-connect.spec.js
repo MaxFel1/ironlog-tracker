@@ -10,7 +10,7 @@ test('builds a Garmin Connect strength workout with sets, rest, reps, supersets,
   const groups = payload.workoutSegments[0].workoutSteps;
   // 5 single exercises + 1 grouped superset (ua6a + ua6b) = 6 repeat groups
   expect(groups).toHaveLength(6);
-  expect(groups[0]).toMatchObject({ type: 'RepeatGroupDTO', numberOfIterations: 4, skipLastRestStep: true });
+  expect(groups[0]).toMatchObject({ type: 'RepeatGroupDTO', numberOfIterations: 4, skipLastRestStep: false });
   expect(groups[0].workoutSteps[0]).toMatchObject({
     type: 'ExecutableStepDTO', category: 'BENCH_PRESS', exerciseName: 'BARBELL_BENCH_PRESS',
     endCondition: { conditionTypeId: 10, conditionTypeKey: 'reps' }, endConditionValue: 6,

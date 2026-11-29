@@ -14,15 +14,22 @@ Damit funktioniert der komplette Garmin-Umlauf direkt aus **Firefox auf Android*
 
 ## Schnellstart (1 Befehl für den Testrun)
 
+**Ohne Cloudflare-Login (temporärer Testrun, 60 Min aktiv, inkl. Claim-URL):**
+
+```sh
+npm --prefix worker run setup:temp
+```
+
+**Mit eigenem Cloudflare-Konto (dauerhaft):**
+
 ```sh
 npm --prefix worker run setup
 ```
 
 Das geführte Skript ([`scripts/setup-testrun.sh`](scripts/setup-testrun.sh)):
-1. Meldet dich bei Cloudflare an (falls noch nicht geschehen) und deployt den Worker.
-2. Erzeugt ein zufälliges `IRONLOG_SYNC_TOKEN` und speichert es als Secret.
-3. Loggt sich einmalig lokal via `garth` (im isolierten `worker/.venv`, inkl. 2FA/MFA-Unterstützung) bei Garmin ein und speichert `GARMIN_OAUTH1_TOKEN`, `GARMIN_OAUTH1_SECRET` (und ggf. `GARMIN_MFA_TOKEN`) direkt als Worker Secrets.
-4. Führt einen Live-Check auf `/api/health` aus und zeigt dir **Worker-URL** und **Sync-Token** für IRON.LOG an.
+1. Loggt sich einmalig lokal via `garminconnect` (`>= 0.3`, mit `curl_cffi` Browser-TLS-Impersonation, inkl. 2FA/MFA-Unterstützung) bei Garmin ein und holt die DI-OAuth2-Tokens (`GARMIN_DI_TOKEN`, `GARMIN_DI_REFRESH_TOKEN`, `GARMIN_DI_CLIENT_ID`).
+2. Erzeugt ein zufälliges `IRONLOG_SYNC_TOKEN` und deployt den Worker inkl. aller Secrets atomar per `--secrets-file` (im `--temporary`-Modus ohne Cloudflare-Login, 60 Min aktiv, inkl. Claim-URL).
+3. Zeigt dir anschließend **Worker-URL** und **Sync-Token** zum Eintragen in IRON.LOG an.
 
 ## Manuelle Einrichtung (Alternative)
 

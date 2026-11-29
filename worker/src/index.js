@@ -7,7 +7,7 @@
      GET  /api/activities?limit=10&startDate=YYYY-MM-DD
      GET  /api/activities/:id/fit */
 
-import { getGarminAccessToken, invalidateGarminAccessToken, normalizeGarminDomain, verifySecretToken } from './oauth.js';
+import { canRefreshGarminToken, getGarminAccessToken, invalidateGarminAccessToken, isGarminConfigured, normalizeGarminDomain, verifySecretToken } from './oauth.js';
 import { fetchActivityFitStream, fetchRecentStrengthActivities, pushWorkoutToConnect } from './garmin-api.js';
 
 const MAX_PUSH_BODY_BYTES = 262_144; // 256 KB
@@ -58,7 +58,7 @@ async function withGarminAuth(env, fetchFn, fn) {
   try {
     return await fn(accessToken);
   } catch (err) {
-    if (err && err.status === 401 && !env.GARMIN_OAUTH2_TOKEN && env.GARMIN_OAUTH1_TOKEN && env.GARMIN_OAUTH1_SECRET) {
+    if (err && err.status === 401 && canRefreshGarminToken(env)) {
       await invalidateGarminAccessToken(env);
       const freshToken = await getGarminAccessToken(env, fetchFn, { forceRefresh: true });
       return await fn(freshToken);
@@ -88,7 +88,7 @@ export async function handleRequest(request, env, _ctx, fetchFn = fetch) {
 
   try {
     if (request.method === 'GET' && path === '/api/health') {
-      const garminConfigured = Boolean(env.GARMIN_OAUTH2_TOKEN || (env.GARMIN_OAUTH1_TOKEN && env.GARMIN_OAUTH1_SECRET));
+      const garminConfigured = isGarminConfigured(env);
       console.log(JSON.stringify({ message: 'health check', garminConfigured }));
       return jsonResponse({
         ok: true,

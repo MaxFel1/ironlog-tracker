@@ -125,7 +125,7 @@
         type: 'RepeatGroupDTO', stepOrder: groupOrder, stepType: REPEAT,
         numberOfIterations: maxSets,
         endCondition: { conditionTypeId: 7, conditionTypeKey: 'iterations', displayOrder: 7, displayable: false },
-        endConditionValue: maxSets, skipLastRestStep: true, smartRepeat: false, workoutSteps: children
+        endConditionValue: maxSets, skipLastRestStep: !!options.skipLastRestStep, smartRepeat: false, workoutSteps: children
       });
     }
     return {
