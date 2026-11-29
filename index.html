@@ -1166,6 +1166,12 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
 .undo-btn { background: transparent; border: none; color: var(--accent); font-family: 'Manrope', sans-serif; font-weight: 800; font-size: 14px; padding: 8px 10px; cursor: pointer; }
 .timer-btn { min-height: 44px; }
 .btn-small { min-height: 40px; }
+  .garmin-conn { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; font-size:13.5px; margin-bottom:12px; }
+  .garmin-conn-dot { width:10px; height:10px; border-radius:50%; background:var(--text-faint); flex:none; }
+  .garmin-conn[data-state="connected"] .garmin-conn-dot { background:#3fb950; box-shadow:0 0 0 3px rgba(63,185,80,0.2); }
+  .garmin-conn[data-state="relogin"] .garmin-conn-dot, .garmin-conn[data-state="error"] .garmin-conn-dot { background:#d29922; }
+  .garmin-conn[data-state="checking"] .garmin-conn-dot { background:var(--accent); opacity:0.6; }
+  .garmin-worker summary { cursor:pointer; font-size:13.5px; color:var(--text-dim); }
 </style>
 </head>
 
@@ -1478,7 +1484,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     <div style="height:8px"></div>
     <button class="btn btn-secondary" onclick="syncFromGarminCloud()"><svg class="ic"><use href="#ic-download"/></svg> Trainings von Garmin Connect synchronisieren</button>
     <div id="garminCloudStatus" style="font-size:12px; color:var(--text-faint); line-height:1.5; margin-top:6px;">
-      Nutzt deinen persönlichen Cloudflare Worker (Einstellungen → Garmin Sync). Funktioniert auch in Firefox auf Android und synct direkt mit deiner Forerunner 245 Music.
+      Verbinde dein Garmin-Konto unter Einstellungen → Garmin. Funktioniert auch in Firefox auf Android und synct direkt mit deiner Forerunner 245 Music.
     </div>
     <div style="height:8px"></div>
     <button class="btn btn-secondary" onclick="exportGarminWorkout()"><svg class="ic"><use href="#ic-download"/></svg> Garmin-Workout (.FIT) herunterladen</button>
@@ -1897,16 +1903,33 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     <button class="btn btn-secondary btn-small" onclick="closeSettings(); openPlansModal();" style="width:100%;">Pläne verwalten / importieren</button>
 
     <div style="border-top:1px solid var(--border); margin:18px 0;"></div>
-    <div style="font-family:'Sora'; font-size:18px; letter-spacing:0.04em; margin-bottom:10px; color:var(--accent);">Garmin Sync (Cloudflare Worker)</div>
-    <div class="input-group">
-      <label>Worker-URL</label>
-      <input type="url" id="setGarminWorkerUrl" placeholder="https://ironlog-garmin-sync.dein-name.workers.dev" onchange="saveGarminSyncSettings()">
+    <div style="font-family:'Sora'; font-size:18px; letter-spacing:0.04em; margin-bottom:10px; color:var(--accent);">Garmin</div>
+    <div id="garminConnBadge" class="garmin-conn" data-state="unknown">
+      <span class="garmin-conn-dot"></span>
+      <span id="garminLoginState">Nicht verbunden</span>
     </div>
-    <div class="input-group">
-      <label>Persönliches Sync-Token</label>
-      <input type="password" id="setGarminWorkerToken" placeholder="IRONLOG_SYNC_TOKEN" onchange="saveGarminSyncSettings()">
-    </div>
-    <div class="input-group">
+
+    <form id="garminLoginForm" onsubmit="event.preventDefault(); connectGarminAccount();" autocomplete="on">
+      <div class="input-group">
+        <label>Garmin Connect E-Mail</label>
+        <input type="email" id="garminLoginEmail" autocomplete="username" placeholder="name@example.com">
+      </div>
+      <div class="input-group">
+        <label>Garmin Connect Passwort</label>
+        <input type="password" id="garminLoginPassword" autocomplete="current-password">
+      </div>
+      <div id="garminMfaGroup" class="input-group" style="display:none;">
+        <label>2FA-Code (per E-Mail/App erhalten)</label>
+        <input type="text" id="garminMfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10">
+      </div>
+      <button type="submit" id="garminLoginBtn" class="btn btn-small" style="width:100%;">Mit Garmin verbinden</button>
+      <div style="font-size:11.5px; color:var(--text-dim); line-height:1.5; margin-top:8px;">
+        E-Mail und Passwort gehen nur an deinen eigenen Worker und werden weder dort noch in der App gespeichert. Der Worker behält nur die Garmin-Tokens und erneuert sie selbst.
+      </div>
+    </form>
+    <button type="button" id="garminLogoutBtn" class="btn btn-secondary btn-small" onclick="disconnectGarminAccount()" style="width:100%; display:none;">Garmin-Konto abmelden</button>
+
+    <div class="input-group" style="margin-top:14px;">
       <label>Kalender-Planung beim Senden</label>
       <select id="setGarminScheduleMode" onchange="saveGarminSyncSettings()">
         <option value="today">Heute im Garmin-Kalender einplanen</option>
@@ -1926,37 +1949,23 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
         <span style="font-size:14px; color:var(--text-dim);">Auch Cardio- &amp; WOD-Aktivitäten beim Sync importieren</span>
       </div>
     </div>
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-      <button class="btn btn-secondary btn-small" onclick="saveGarminSyncSettings(true)" style="width:100%;">Speichern</button>
-      <button class="btn btn-secondary btn-small" onclick="testGarminSyncConnection()" style="width:100%;">Verbindung testen</button>
-    </div>
-    <div id="garminSettingsStatus" style="font-size:12.5px; color:var(--text-dim); line-height:1.5; margin-top:8px;"></div>
+    <div id="garminSettingsStatus" style="font-size:12.5px; color:var(--text-dim); line-height:1.5;"></div>
 
-    <div id="garminLoginBox" style="margin-top:14px; padding:12px; border:1px solid var(--border); border-radius:10px;">
-      <div style="font-size:14px; font-weight:600; margin-bottom:6px;">Garmin-Konto</div>
-      <div id="garminLoginState" style="font-size:12.5px; color:var(--text-dim); line-height:1.5; margin-bottom:10px;">Status unbekannt – „Verbindung testen“ oder anmelden.</div>
-      <form id="garminLoginForm" onsubmit="event.preventDefault(); connectGarminAccount();" autocomplete="on">
-        <div class="input-group">
-          <label>Garmin Connect E-Mail</label>
-          <input type="email" id="garminLoginEmail" autocomplete="username" placeholder="name@example.com">
-        </div>
-        <div class="input-group">
-          <label>Garmin Connect Passwort</label>
-          <input type="password" id="garminLoginPassword" autocomplete="current-password">
-        </div>
-        <div id="garminMfaGroup" class="input-group" style="display:none;">
-          <label>2FA-Code (per E-Mail/App erhalten)</label>
-          <input type="text" id="garminMfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10">
-        </div>
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-          <button type="submit" id="garminLoginBtn" class="btn btn-small" style="width:100%;">Mit Garmin verbinden</button>
-          <button type="button" class="btn btn-secondary btn-small" onclick="disconnectGarminAccount()" style="width:100%;">Abmelden</button>
-        </div>
-      </form>
-      <div style="font-size:11.5px; color:var(--text-dim); line-height:1.5; margin-top:8px;">
-        E-Mail und Passwort gehen nur an deinen eigenen Worker, werden dort nicht gespeichert und nicht protokolliert. Der Worker behält nur die Garmin-Tokens (KV) und erneuert sie selbst.
+    <details id="garminWorkerDetails" class="garmin-worker" style="margin-top:12px;">
+      <summary>Worker-Verbindung (Cloudflare)</summary>
+      <div style="font-size:12px; color:var(--text-dim); line-height:1.5; margin:8px 0 10px;">
+        Dein persönlicher Cloudflare Worker verbindet IRON.LOG mit Garmin Connect. Nur einmal einrichten.
       </div>
-    </div>
+      <div class="input-group">
+        <label>Worker-URL</label>
+        <input type="url" id="setGarminWorkerUrl" placeholder="https://ironlog-garmin-sync.dein-name.workers.dev" onchange="saveGarminSyncSettings()">
+      </div>
+      <div class="input-group">
+        <label>Persönliches Sync-Token</label>
+        <input type="password" id="setGarminWorkerToken" placeholder="IRONLOG_SYNC_TOKEN" onchange="saveGarminSyncSettings()">
+      </div>
+      <button class="btn btn-secondary btn-small" onclick="testGarminSyncConnection()" style="width:100%;">Verbindung prüfen</button>
+    </details>
 
     <div style="border-top:1px solid var(--border); margin:18px 0;"></div>
     <div style="font-family:'Sora'; font-size:18px; letter-spacing:0.04em; margin-bottom:10px; color:var(--accent);">Anzeige</div>
@@ -2634,7 +2643,7 @@ const FOOD_DB = [
    STATE & STORAGE
    ================================================================= */
 const STORAGE_KEY = "ironlog_v1";
-const APP_VERSION = "v17";
+const APP_VERSION = "v18";
 window.APP_VERSION = APP_VERSION;
 
 /* --- FEEDBACK-KONFIGURATION ---------------------------------------
@@ -4965,7 +4974,11 @@ function openSettings() {
   if (updEl) updEl.checked = gs.updateExisting !== false;
   if (cardioEl) cardioEl.checked = gs.includeCardio === true;
   if (stEl) stEl.textContent = gs.lastSync ? `Letzter Sync: ${new Date(gs.lastSync).toLocaleString('de-DE')}` : '';
+  const workerDetails = document.getElementById('garminWorkerDetails');
+  if (workerDetails) workerDetails.open = !(gs.workerUrl && gs.token);
+  renderGarminLoginState(gs.connected ? 'connected' : 'disconnected');
   document.getElementById('settingsModal').classList.add('active');
+  refreshGarminConnectionStatus();
 }
 function closeSettings() {
   document.getElementById('settingsModal').classList.remove('active');
@@ -7590,46 +7603,71 @@ let garminSyncBusy = false;
 function focusGarminSettings() {
   openSettings();
   setTimeout(() => {
-    const el = document.getElementById('setGarminWorkerUrl');
+    const el = document.getElementById('garminConnBadge');
     if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, 80);
 }
 
-async function testGarminSyncConnection() {
-  saveGarminSyncSettings(false);
-  const stEl = document.getElementById('garminSettingsStatus');
-  if (stEl) stEl.textContent = 'Prüfe Verbindung zum Cloudflare Worker…';
+function setGarminConnected(connected, connectedAt = null) {
+  const gs = state.settings.garminSync || {};
+  state.settings.garminSync = { ...gs, connected: !!connected, connectedAt: connected ? (connectedAt || gs.connectedAt || null) : null };
+  saveState();
+}
+
+// state: 'connected' | 'disconnected' | 'relogin' | 'checking' | 'error' | 'noworker'
+function renderGarminLoginState(stateName, detail = '') {
+  const badge = document.getElementById('garminConnBadge');
+  const el = document.getElementById('garminLoginState');
+  const form = document.getElementById('garminLoginForm');
+  const logout = document.getElementById('garminLogoutBtn');
+  if (!el) return;
+  const gs = state.settings.garminSync || {};
+  const since = gs.connectedAt ? ` seit ${new Date(gs.connectedAt).toLocaleDateString('de-DE')}` : '';
+  const texts = {
+    connected: `Mit Garmin Connect verbunden${since}`,
+    disconnected: 'Nicht verbunden – unten mit deinem Garmin-Konto anmelden.',
+    relogin: 'Garmin-Anmeldung abgelaufen – bitte erneut verbinden.',
+    checking: gs.connected ? `Mit Garmin Connect verbunden${since} · prüfe…` : 'Prüfe Verbindung…',
+    noworker: 'Zuerst unten die Worker-Verbindung einrichten.',
+    error: `Worker nicht erreichbar${detail ? `: ${detail}` : ''}`
+  };
+  el.textContent = texts[stateName] || '';
+  if (badge) badge.dataset.state = stateName === 'checking' && gs.connected ? 'connected' : stateName;
+  const showLogin = stateName !== 'connected' && !(stateName === 'checking' && gs.connected) && !(stateName === 'error' && gs.connected);
+  if (form) form.style.display = showLogin ? '' : 'none';
+  if (logout) logout.style.display = showLogin ? 'none' : '';
+}
+
+async function refreshGarminConnectionStatus({ toast = false } = {}) {
+  const gs = state.settings.garminSync || {};
+  if (!gs.workerUrl || !gs.token) {
+    renderGarminLoginState('noworker');
+    return null;
+  }
+  renderGarminLoginState('checking');
   try {
-    const res = await GarminSync.checkHealth(state.settings.garminSync);
-    const msg = res.garminConfigured
-      ? `✓ Verbunden (${res.domain || 'garmin.com'}) – ${res.authSource === 'app-login' ? 'Garmin-Konto über IRON.LOG angemeldet' : 'Garmin-Secrets aktiv'}.`
-      : '✓ Worker erreichbar – bitte unten mit deinem Garmin-Konto verbinden.';
-    if (stEl) stEl.textContent = msg;
-    renderGarminLoginState(res);
-    showToast(msg, !res.garminConfigured);
+    const res = await GarminSync.checkHealth(gs);
+    setGarminConnected(res.garminConnected, res.connectedAt);
+    const st = res.garminConnected ? 'connected' : (res.needsRelogin ? 'relogin' : 'disconnected');
+    renderGarminLoginState(st);
+    if (toast) showToast(res.garminConnected ? '✓ Worker erreichbar, Garmin verbunden' : '✓ Worker erreichbar – Garmin noch nicht verbunden', !res.garminConnected);
+    return res;
   } catch (err) {
     const msg = err.message || 'Verbindung fehlgeschlagen.';
-    if (stEl) stEl.textContent = `Fehler: ${msg}`;
-    showToast(msg, true);
+    renderGarminLoginState('error', msg);
+    if (toast) showToast(msg, true);
+    return null;
   }
+}
+
+async function testGarminSyncConnection() {
+  saveGarminSyncSettings(false);
+  const res = await refreshGarminConnectionStatus({ toast: true });
+  const details = document.getElementById('garminWorkerDetails');
+  if (res && details) details.open = false;
 }
 
 let garminMfaSession = null;
-
-function renderGarminLoginState(health) {
-  const el = document.getElementById('garminLoginState');
-  if (!el || !health) return;
-  if (health.authSource === 'app-login') {
-    const when = health.connectedAt ? new Date(health.connectedAt).toLocaleString('de-DE') : '';
-    el.textContent = `✓ Garmin-Konto verbunden${when ? ` (seit ${when})` : ''}.`;
-  } else if (health.garminConfigured) {
-    el.textContent = '✓ Garmin über Worker-Secrets eingerichtet. Ein Login hier ersetzt diese.';
-  } else if (health.kvBound === false) {
-    el.textContent = '⚠ Im Worker ist kein KV (TOKEN_CACHE) gebunden – In-App-Login nicht möglich.';
-  } else {
-    el.textContent = 'Nicht verbunden.';
-  }
-}
 
 function resetGarminMfaUi() {
   garminMfaSession = null;
@@ -7645,7 +7683,9 @@ async function connectGarminAccount() {
   saveGarminSyncSettings(false);
   const gs = state.settings.garminSync || {};
   if (!gs.workerUrl || !gs.token) {
-    showToast('Bitte zuerst Worker-URL und Sync-Token eintragen.', true);
+    showToast('Bitte zuerst die Worker-Verbindung einrichten.', true);
+    const details = document.getElementById('garminWorkerDetails');
+    if (details) details.open = true;
     return;
   }
   const stEl = document.getElementById('garminLoginState');
@@ -7678,7 +7718,8 @@ async function connectGarminAccount() {
     }
     if (pwEl) pwEl.value = '';
     resetGarminMfaUi();
-    renderGarminLoginState({ authSource: 'app-login', garminConfigured: true, connectedAt: res.connectedAt });
+    setGarminConnected(true, res.connectedAt);
+    renderGarminLoginState('connected');
     showToast('✓ Garmin-Konto verbunden');
   } catch (err) {
     const msg = err.message || 'Garmin-Login fehlgeschlagen.';
@@ -7698,7 +7739,8 @@ async function disconnectGarminAccount() {
   try {
     const res = await GarminSync.logoutGarmin(gs);
     resetGarminMfaUi();
-    renderGarminLoginState({ authSource: null, garminConfigured: !!res.garminConfigured, kvBound: true });
+    setGarminConnected(false);
+    renderGarminLoginState('disconnected');
     showToast('Garmin-Konto abgemeldet');
   } catch (err) {
     showToast(err.message || 'Abmelden fehlgeschlagen.', true);
@@ -7709,7 +7751,7 @@ async function pushActiveWorkoutToGarmin() {
   if (garminSyncBusy) return;
   const gs = state.settings.garminSync || {};
   if (!gs.workerUrl || !gs.token) {
-    showToast('Bitte zuerst Garmin Sync (Cloudflare Worker) in den Einstellungen einrichten.', true);
+    showToast('Bitte zuerst in den Einstellungen dein Garmin-Konto verbinden.', true);
     focusGarminSettings();
     return;
   }
@@ -7765,7 +7807,7 @@ async function syncFromGarminCloud() {
   if (garminSyncBusy) return;
   const gs = state.settings.garminSync || {};
   if (!gs.workerUrl || !gs.token) {
-    showToast('Bitte zuerst Garmin Sync (Cloudflare Worker) in den Einstellungen einrichten.', true);
+    showToast('Bitte zuerst in den Einstellungen dein Garmin-Konto verbinden.', true);
     focusGarminSettings();
     return;
   }

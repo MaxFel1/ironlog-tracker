@@ -9,17 +9,13 @@
      GET  /api/activities?limit=10&startDate=YYYY-MM-DD
      GET  /api/activities/:id/fit */
 
-import { canRefreshGarminToken, clearGarminLogin, getGarminAccessToken, getStoredGarminLogin, invalidateGarminAccessToken, isGarminConfigured, normalizeGarminDomain, storeGarminLogin, verifySecretToken } from './oauth.js';
+import { clearGarminLogin, getGarminAccessToken, getStoredGarminLogin, hasKvStore, invalidateGarminAccessToken, normalizeGarminDomain, storeGarminLogin, verifySecretToken } from './oauth.js';
 import { fetchActivityFitStream, fetchRecentStrengthActivities, pushWorkoutToConnect } from './garmin-api.js';
-import { completeGarminMfaDirect, loginGarminDirect, probeGarminSso } from './garmin-sso.js';
+import { completeGarminMfaDirect, loginGarminDirect } from './garmin-sso.js';
 
 const MAX_PUSH_BODY_BYTES = 262_144; // 256 KB
 const MFA_PENDING_PREFIX = 'garmin_mfa_pending_v1:';
 const MFA_PENDING_TTL_SEC = 600;
-
-function hasKv(env) {
-  return Boolean(env?.TOKEN_CACHE && typeof env.TOKEN_CACHE.put === 'function');
-}
 
 function randomId() {
   const bytes = new Uint8Array(18);
@@ -73,7 +69,7 @@ async function withGarminAuth(env, fetchFn, fn) {
   try {
     return await fn(accessToken);
   } catch (err) {
-    if (err && err.status === 401 && (canRefreshGarminToken(env) || await getStoredGarminLogin(env))) {
+    if (err && err.status === 401) {
       await invalidateGarminAccessToken(env);
       const freshToken = await getGarminAccessToken(env, fetchFn, { forceRefresh: true });
       return await fn(freshToken);
@@ -104,22 +100,21 @@ export async function handleRequest(request, env, _ctx, fetchFn = fetch) {
   try {
     if (request.method === 'GET' && path === '/api/health') {
       const stored = await getStoredGarminLogin(env);
-      const garminConfigured = isGarminConfigured(env) || Boolean(stored);
-      const authSource = stored?.source === 'app-login' ? 'app-login' : (isGarminConfigured(env) ? 'secrets' : (stored ? 'kv' : null));
-      console.log(JSON.stringify({ message: 'health check', garminConfigured, authSource }));
+      const garminConnected = Boolean(stored) && !stored.needs_relogin;
+      console.log(JSON.stringify({ message: 'health check', garminConnected, needsRelogin: Boolean(stored?.needs_relogin) }));
       return jsonResponse({
         ok: true,
         service: 'ironlog-garmin-sync',
-        garminConfigured,
-        authSource,
+        garminConnected,
+        needsRelogin: Boolean(stored?.needs_relogin),
         connectedAt: stored?.connected_at || null,
-        kvBound: hasKv(env),
+        kvBound: hasKvStore(env),
         domain: normalizeGarminDomain(env.GARMIN_DOMAIN)
       }, 200, request, env);
     }
 
     if (request.method === 'POST' && path === '/api/auth/login') {
-      if (!hasKv(env)) {
+      if (!hasKvStore(env)) {
         return jsonResponse({ error: 'KV-Namespace TOKEN_CACHE ist im Worker nicht gebunden – In-App-Login nicht möglich.' }, 503, request, env);
       }
       let body;
@@ -171,47 +166,7 @@ export async function handleRequest(request, env, _ctx, fetchFn = fetch) {
     if (request.method === 'POST' && path === '/api/auth/logout') {
       await clearGarminLogin(env);
       console.log(JSON.stringify({ message: 'garmin login cleared' }));
-      return jsonResponse({ ok: true, status: 'disconnected', garminConfigured: isGarminConfigured(env) }, 200, request, env);
-    }
-
-    if (request.method === 'GET' && path === '/api/auth/probe') {
-      const probe = await probeGarminSso(env, fetchFn);
-      console.log(JSON.stringify({ message: 'sso probe', status: probe.status, blocked: probe.blocked, cookies: probe.cookieCount }));
-      return jsonResponse(probe, 200, request, env);
-    }
-
-    if (request.method === 'POST' && path === '/api/auth/test-login') {
-      let body;
-      try {
-        body = await request.json();
-      } catch (_) {
-        return jsonResponse({ error: 'Ungültiger JSON-Body.' }, 400, request, env);
-      }
-      const res = body?.mfaCode
-        ? await completeGarminMfaDirect(env, {
-            mfaCode: body.mfaCode,
-            mfaMethod: body.mfaMethod || 'email',
-            cookies: body.cookies || {}
-          }, fetchFn)
-        : await loginGarminDirect(env, {
-            email: body?.email,
-            password: body?.password,
-            delayMs: body?.delayMs ?? 2500
-          }, fetchFn);
-
-      if (res.status === 'mfa_required') {
-        console.log(JSON.stringify({ message: 'sso test login mfa_required', mfaMethod: res.mfaMethod }));
-        return jsonResponse({ ok: true, status: 'mfa_required', mfaMethod: res.mfaMethod, cookies: res.cookies }, 200, request, env);
-      }
-      console.log(JSON.stringify({ message: 'sso test login ok', clientId: res.diClientId }));
-      return jsonResponse({
-        ok: true,
-        status: 'authenticated',
-        hasDiToken: Boolean(res.diToken),
-        hasRefreshToken: Boolean(res.diRefreshToken),
-        diClientId: res.diClientId,
-        expiresIn: res.expiresIn
-      }, 200, request, env);
+      return jsonResponse({ ok: true, status: 'disconnected' }, 200, request, env);
     }
 
     if (request.method === 'POST' && path === '/api/workouts/push') {

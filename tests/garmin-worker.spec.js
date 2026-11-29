@@ -4,19 +4,37 @@ const { pathToFileURL } = require('node:url');
 const { expectToast, importFit, readHistory } = require('./helpers/app');
 const { strengthActivity } = require('./helpers/fit');
 
+function makeKv(initial = {}) {
+  const store = new Map(Object.entries(initial).map(([k, v]) => [k, JSON.stringify(v)]));
+  return {
+    store,
+    async get(key, opts) {
+      const val = store.get(key);
+      if (val === undefined) return null;
+      return opts?.type === 'json' ? JSON.parse(val) : val;
+    },
+    async put(key, val) { store.set(key, val); },
+    async delete(key) { store.delete(key); }
+  };
+}
+
+// KV with a stored in-app Garmin login (what POST /api/auth/login leaves behind)
+function connectedKv({ accessToken = 'bearer-xyz', expiresAt = Date.now() + 3_600_000, refreshToken = 'refresh-tok-1', clientId = 'GARMIN_CONNECT_MOBILE_ANDROID_DI_2025Q2' } = {}) {
+  return makeKv({
+    garmin_di_token_v1: { access_token: accessToken, expires_at: expiresAt, refresh_token: refreshToken, client_id: clientId, connected_at: Date.now() }
+  });
+}
+
 async function loadWorkerModule() {
   const modPath = path.resolve(__dirname, '../worker/src/index.js');
   return import(pathToFileURL(modPath).href);
 }
 
-test('Cloudflare Worker enforces auth, CORS, OAuth1->OAuth2 exchange, workout push+schedule, and activity sync', async () => {
+test('Cloudflare Worker enforces auth, CORS, uses stored Garmin login, workout push+schedule, and activity sync', async () => {
   const { handleRequest } = await loadWorkerModule();
   const env = {
     IRONLOG_SYNC_TOKEN: 'super-secret-token-123',
-    GARMIN_OAUTH1_TOKEN: 'oauth1-tok',
-    GARMIN_OAUTH1_SECRET: 'oauth1-sec',
-    GARMIN_CONSUMER_KEY: 'ckey',
-    GARMIN_CONSUMER_SECRET: 'csec',
+    TOKEN_CACHE: connectedKv({ accessToken: 'bearer-xyz' }),
     GARMIN_DOMAIN: 'garmin.com',
     ALLOWED_ORIGINS: 'https://jo3rg.github.io'
   };
@@ -40,16 +58,14 @@ test('Cloudflare Worker enforces auth, CORS, OAuth1->OAuth2 exchange, workout pu
     headers: { Authorization: 'Bearer super-secret-token-123' }
   }), env);
   expect(health.status).toBe(200);
-  expect(await health.json()).toMatchObject({ ok: true, garminConfigured: true });
+  expect(await health.json()).toMatchObject({ ok: true, garminConnected: true });
 
-  // 4. Push workout + schedule via OAuth1 exchange
+  // 4. Push workout + schedule with the stored access token
   const calls = [];
   const mockFetch = async (url, init = {}) => {
     calls.push({ url: String(url), method: init.method || 'GET', headers: init.headers || {}, body: init.body });
-    if (String(url).includes('/oauth-service/oauth/exchange/user/2.0')) {
-      expect(init.headers.Authorization).toMatch(/^OAuth /);
-      expect(init.headers.Authorization).toContain('oauth_signature_method="HMAC-SHA1"');
-      return new Response(JSON.stringify({ access_token: 'bearer-xyz', expires_in: 3600 }), { status: 200 });
+    if (String(url).includes('diauth.')) {
+      throw new Error('valid stored access token must not be refreshed');
     }
     if (String(url).endsWith('/workout-service/workout')) {
       expect(init.headers.Authorization).toBe('Bearer bearer-xyz');
@@ -129,7 +145,7 @@ test('App E2E: configures Cloudflare Worker, pushes swapped live workout, syncs 
       return route.fulfill({
         status: 200,
         headers: { ...cors, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ok: true, garminConfigured: true, domain: 'garmin.com' })
+        body: JSON.stringify({ ok: true, garminConnected: true, domain: 'garmin.com' })
       });
     }
     if (url.endsWith('/api/workouts/push')) {
@@ -175,8 +191,9 @@ test('App E2E: configures Cloudflare Worker, pushes swapped live workout, syncs 
   await expect(page.locator('#settingsModal.active')).toBeVisible();
   await page.locator('#setGarminWorkerUrl').fill('https://sync.example.workers.dev');
   await page.locator('#setGarminWorkerToken').fill('my-sync-token');
-  await page.getByRole('button', { name: 'Verbindung testen' }).click();
-  await expect(page.locator('#garminSettingsStatus')).toContainText('Verbunden');
+  await page.getByRole('button', { name: 'Verbindung prüfen' }).click();
+  await expect(page.locator('#garminLoginState')).toContainText('Mit Garmin Connect verbunden');
+  await expect(page.locator('#garminWorkerDetails')).not.toHaveAttribute('open', '');
   await page.locator('#settingsModal').getByRole('button', { name: 'Fertig' }).click();
 
   // Start workout, swap exercise 1 -> Schrägbankdrücken LH, and push to Garmin
@@ -215,29 +232,12 @@ test('App E2E: configures Cloudflare Worker, pushes swapped live workout, syncs 
   await expect(page.locator('#dayDetailBody .garmin-pill')).toContainText('320 kcal');
 });
 
-test('Worker refreshes stale KV OAuth2 token on 401, blocks disallowed CORS origins, validates inputs, and preserves null metrics', async () => {
+test('Worker refreshes stale stored Garmin token on 401, blocks disallowed CORS origins, validates inputs, and preserves null metrics', async () => {
   const { handleRequest } = await loadWorkerModule();
-
-  // In-memory mock KV namespace
-  const kvStore = new Map([
-    ['garmin_oauth2_token_v1', JSON.stringify({ access_token: 'stale-token', expires_at: Date.now() + 300_000 })]
-  ]);
-  const kv = {
-    async get(key, opts) {
-      const val = kvStore.get(key);
-      if (val === undefined) return null;
-      return opts?.type === 'json' ? JSON.parse(val) : val;
-    },
-    async put(key, val) { kvStore.set(key, val); },
-    async delete(key) { kvStore.delete(key); }
-  };
+  const kv = connectedKv({ accessToken: 'stale-token', expiresAt: Date.now() + 300_000 });
 
   const env = {
     IRONLOG_SYNC_TOKEN: 'sync-secret',
-    GARMIN_OAUTH1_TOKEN: 'o1-tok',
-    GARMIN_OAUTH1_SECRET: 'o1-sec',
-    GARMIN_CONSUMER_KEY: 'ck',
-    GARMIN_CONSUMER_SECRET: 'cs',
     GARMIN_DOMAIN: 'https://garmin.com/',
     ALLOWED_ORIGINS: 'https://jo3rg.github.io',
     TOKEN_CACHE: kv
@@ -262,18 +262,18 @@ test('Worker refreshes stale KV OAuth2 token on 401, blocks disallowed CORS orig
   }), env);
   expect(badSched.status).toBe(400);
 
-  // Missing Garmin secrets returns 503
+  // Not connected (no stored login) returns 503
   const noGarmin = await handleRequest(new Request('https://worker.example/api/activities', {
     headers: { Authorization: 'Bearer sync-secret' }
   }), { IRONLOG_SYNC_TOKEN: 'sync-secret' });
   expect(noGarmin.status).toBe(503);
 
-  // Stale KV token -> 401 -> KV invalidated -> OAuth1 exchange -> retry succeeds + null metrics stay null
+  // Stale stored token -> 401 -> refresh via diauth -> retry succeeds + null metrics stay null
   let exchangeCount = 0;
   let listAttempts = 0;
   const mockFetch = async (url, init = {}) => {
     const u = String(url);
-    if (u.includes('/oauth-service/oauth/exchange/user/2.0')) {
+    if (u === 'https://diauth.garmin.com/di-oauth2-service/oauth/token') {
       exchangeCount++;
       return new Response(JSON.stringify({ access_token: 'fresh-token', expires_in: 3600 }), { status: 200 });
     }
@@ -440,15 +440,11 @@ test('GarminSync merges interleaved superset sets, sorts history chronologically
   expect(backup.settings.garminSync.token).toBe('');
 });
 
-test('Worker normalizes ALLOWED_ORIGINS trailing slash, validates startDate & payload size, supports GARMIN_MFA_TOKEN + isolate memory cache', async () => {
+test('Worker normalizes ALLOWED_ORIGINS trailing slash, validates startDate & payload size, and reuses a valid stored access token', async () => {
   const { handleRequest } = await loadWorkerModule();
   const env = {
     IRONLOG_SYNC_TOKEN: 'tok-mfa',
-    GARMIN_OAUTH1_TOKEN: 'o1-mfa-unique',
-    GARMIN_OAUTH1_SECRET: 'o1-mfa-sec',
-    GARMIN_MFA_TOKEN: 'mfa-abc-123',
-    GARMIN_CONSUMER_KEY: 'ck-mfa',
-    GARMIN_CONSUMER_SECRET: 'cs-mfa',
+    TOKEN_CACHE: connectedKv({ accessToken: 'mfa-bearer-1' }),
     GARMIN_DOMAIN: 'garmin.com',
     ALLOWED_ORIGINS: 'https://jo3rg.github.io/'
   };
@@ -476,15 +472,13 @@ test('Worker normalizes ALLOWED_ORIGINS trailing slash, validates startDate & pa
   }), env);
   expect(tooBig.status).toBe(413);
 
-  // MFA token sent in form body & isolate memory caches OAuth2 token across calls without KV
+  // Valid stored access token is reused across calls without refreshing
   let exchangeCalls = 0;
   const mockFetch = async (url, init = {}) => {
     const u = String(url);
-    if (u.includes('/oauth-service/oauth/exchange/user/2.0')) {
+    if (u.includes('diauth.')) {
       exchangeCalls++;
-      expect(init.body).toBe('mfa_token=mfa-abc-123');
-      expect(init.headers.Authorization).toMatch(/^OAuth /);
-      return new Response(JSON.stringify({ access_token: 'mfa-bearer-1', expires_in: 3600 }), { status: 200 });
+      return new Response('{}', { status: 500 });
     }
     if (u.includes('/activitylist-service/activities/search/activities')) {
       expect(init.headers.Authorization).toBe('Bearer mfa-bearer-1');
@@ -501,7 +495,7 @@ test('Worker normalizes ALLOWED_ORIGINS trailing slash, validates startDate & pa
   }), env, null, mockFetch);
   expect(r1.status).toBe(200);
   expect(r2.status).toBe(200);
-  expect(exchangeCalls).toBe(1);
+  expect(exchangeCalls).toBe(0);
 });
 
 test('GarminSync prioritizes activePlanId, resolves category-only FR245M sets, and cross-deduplicates FIT import after Cloud Sync', async ({page}) => {
@@ -580,7 +574,7 @@ test('GarminSync prioritizes activePlanId, resolves category-only FR245M sets, a
   expect(history.map(h => h.date)).toEqual(['2026-11-20', '2026-11-29']);
 });
 
-test('Cloudflare Worker supports Garmin 2026 DI OAuth2 tokens and auto-refreshes via diauth on expired JWT / 401', async () => {
+test('Cloudflare Worker auto-refreshes an expired stored Garmin DI token via diauth and rotates the refresh token', async () => {
   const { handleRequest } = await loadWorkerModule();
   const makeJwt = (expSec, clientId = 'GARMIN_CONNECT_MOBILE_ANDROID_DI_2025Q2') => {
     const hdr = Buffer.from(JSON.stringify({ alg: 'RS256' })).toString('base64url');
@@ -589,20 +583,19 @@ test('Cloudflare Worker supports Garmin 2026 DI OAuth2 tokens and auto-refreshes
   };
   const expiredJwt = makeJwt(Math.floor(Date.now() / 1000) - 60);
   const freshJwt = makeJwt(Math.floor(Date.now() / 1000) + 3600);
+  const kv = connectedKv({ accessToken: expiredJwt, expiresAt: Date.now() - 60_000, refreshToken: 'refresh-tok-1' });
   const env = {
     IRONLOG_SYNC_TOKEN: 'di-test-secret',
-    GARMIN_DI_TOKEN: expiredJwt,
-    GARMIN_DI_REFRESH_TOKEN: 'refresh-tok-1',
-    GARMIN_DI_CLIENT_ID: 'GARMIN_CONNECT_MOBILE_ANDROID_DI_2025Q2',
+    TOKEN_CACHE: kv,
     GARMIN_DOMAIN: 'garmin.com'
   };
 
-  // Health reports configured with DI tokens
+  // Health reports connected
   const health = await handleRequest(new Request('https://worker.example/api/health', {
     headers: { Authorization: 'Bearer di-test-secret' }
   }), env);
   expect(health.status).toBe(200);
-  expect(await health.json()).toMatchObject({ ok: true, garminConfigured: true });
+  expect(await health.json()).toMatchObject({ ok: true, garminConnected: true, needsRelogin: false });
 
   // Expired DI JWT triggers Basic-auth refresh to diauth.garmin.com, then calls connectapi with fresh token
   let refreshCalls = 0;
@@ -629,6 +622,22 @@ test('Cloudflare Worker supports Garmin 2026 DI OAuth2 tokens and auto-refreshes
   expect(resp.status).toBe(200);
   expect(refreshCalls).toBe(1);
   expect(apiAuthSeen).toBe(`Bearer ${freshJwt}`);
+  expect(JSON.parse(kv.store.get('garmin_di_token_v1')).refresh_token).toBe('refresh-tok-2');
+
+  // A rejected refresh token flags the login for re-login (shown in the app)
+  const revokedKv = connectedKv({ accessToken: null, expiresAt: 0 });
+  const revokedEnv = { ...env, TOKEN_CACHE: revokedKv };
+  const revokedFetch = async (url) => String(url).includes('diauth.')
+    ? new Response('invalid_grant', { status: 400 })
+    : new Response('not found', { status: 404 });
+  const failed = await handleRequest(new Request('https://worker.example/api/activities', {
+    headers: { Authorization: 'Bearer di-test-secret' }
+  }), revokedEnv, null, revokedFetch);
+  expect(failed.status).toBe(502);
+  const relogin = await (await handleRequest(new Request('https://worker.example/api/health', {
+    headers: { Authorization: 'Bearer di-test-secret' }
+  }), revokedEnv)).json();
+  expect(relogin).toMatchObject({ garminConnected: false, needsRelogin: true });
 });
 
 test('App E2E: lets user fill missing weights on synced Garmin training (with "↓ alle") and feeds next workout export', async ({page}) => {
@@ -692,7 +701,7 @@ test('Worker updates existing Garmin workout in place (PUT with fallback to name
   const { handleRequest } = await loadWorkerModule();
   const env = {
     IRONLOG_SYNC_TOKEN: 'upd-secret',
-    GARMIN_DI_TOKEN: `${Buffer.from('{"alg":"RS256"}').toString('base64url')}.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url')}.sig`,
+    TOKEN_CACHE: connectedKv(),
     GARMIN_DOMAIN: 'garmin.com'
   };
 
@@ -861,11 +870,12 @@ test('App E2E: displays APP_VERSION, supports live reorder + superset grouping, 
   expect(afterSync.history[0].garmin.reconciledWithActive).toBe(true);
 });
 
-test('Worker Path 1 pure-JS Garmin SSO probe, 3-step login + cookie jar, MFA, and DI ticket exchange', async () => {
+test('Worker pure-JS Garmin SSO login (no 2FA): cookie jar across steps, DI ticket exchange, tokens kept server-side', async () => {
   const { handleRequest } = await loadWorkerModule();
   const env = {
-    IRONLOG_SYNC_TOKEN: 'sso-probe-secret',
-    GARMIN_DOMAIN: 'garmin.com'
+    IRONLOG_SYNC_TOKEN: 'sso-login-secret',
+    GARMIN_DOMAIN: 'garmin.com',
+    TOKEN_CACHE: makeKv()
   };
 
   const mockFetch = async (url, init = {}) => {
@@ -910,41 +920,21 @@ test('Worker Path 1 pure-JS Garmin SSO probe, 3-step login + cookie jar, MFA, an
     return new Response('not found', { status: 404 });
   };
 
-  // 1. Probe (no credentials)
-  const probeResp = await handleRequest(new Request('https://worker.example/api/auth/probe', {
-    headers: { Authorization: 'Bearer sso-probe-secret' }
-  }), env, null, mockFetch);
-  expect(probeResp.status).toBe(200);
-  expect(await probeResp.json()).toMatchObject({ ok: true, status: 200, blocked: false, hasSessionCookie: true, hasCfBm: true });
-
   // 2. Direct login (3 steps)
-  const loginResp = await handleRequest(new Request('https://worker.example/api/auth/test-login', {
+  const loginResp = await handleRequest(new Request('https://worker.example/api/auth/login', {
     method: 'POST',
-    headers: { Authorization: 'Bearer sso-probe-secret', 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer sso-login-secret', 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: 'user@example.com', password: 'pw', delayMs: 0 })
   }), env, null, mockFetch);
   expect(loginResp.status).toBe(200);
   const loginJson = await loginResp.json();
-  expect(loginJson).toMatchObject({ ok: true, status: 'authenticated', hasDiToken: true, hasRefreshToken: true });
-  expect(loginJson.diToken).toBeUndefined(); // raw tokens never leaked in test response
-
-  // 3. MFA flow
-  const mfaStep1 = await handleRequest(new Request('https://worker.example/api/auth/test-login', {
-    method: 'POST',
-    headers: { Authorization: 'Bearer sso-probe-secret', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: 'mfa@example.com', password: 'pw', delayMs: 0 })
-  }), env, null, mockFetch);
-  expect(mfaStep1.status).toBe(200);
-  const mfa1 = await mfaStep1.json();
-  expect(mfa1).toMatchObject({ ok: true, status: 'mfa_required', mfaMethod: 'email' });
-
-  const mfaStep2 = await handleRequest(new Request('https://worker.example/api/auth/test-login', {
-    method: 'POST',
-    headers: { Authorization: 'Bearer sso-probe-secret', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mfaCode: '123456', mfaMethod: mfa1.mfaMethod, cookies: mfa1.cookies })
-  }), env, null, mockFetch);
-  expect(mfaStep2.status).toBe(200);
-  expect(await mfaStep2.json()).toMatchObject({ ok: true, status: 'authenticated', hasDiToken: true, hasRefreshToken: true });
+  expect(loginJson).toMatchObject({ ok: true, status: 'connected' });
+  expect(JSON.stringify(loginJson)).not.toContain('di-'); // raw tokens never leave the Worker
+  expect(JSON.parse(env.TOKEN_CACHE.store.get('garmin_di_token_v1'))).toMatchObject({
+    access_token: 'di-jwt-live',
+    refresh_token: 'di-refresh-live',
+    client_id: 'GARMIN_CONNECT_MOBILE_ANDROID_DI_2025Q2'
+  });
 });
 
 test('Worker in-app Garmin login stores DI tokens in KV (with 2FA session), uses & refreshes them for push, and logs out', async () => {
@@ -1000,7 +990,7 @@ test('Worker in-app Garmin login stores DI tokens in KV (with 2FA session), uses
 
   // Not connected yet
   let health = await (await handleRequest(new Request('https://w.example/api/health', { headers: auth }), env, null, mockFetch)).json();
-  expect(health).toMatchObject({ garminConfigured: false, authSource: null, kvBound: true });
+  expect(health).toMatchObject({ garminConnected: false, kvBound: true });
 
   // Login -> 2FA required: only an opaque session id goes back to the client
   const step1 = await (await handleRequest(new Request('https://w.example/api/auth/login', {
@@ -1026,7 +1016,7 @@ test('Worker in-app Garmin login stores DI tokens in KV (with 2FA session), uses
   expect(reuse.status).toBe(410);
 
   health = await (await handleRequest(new Request('https://w.example/api/health', { headers: auth }), env, null, mockFetch)).json();
-  expect(health).toMatchObject({ garminConfigured: true, authSource: 'app-login' });
+  expect(health).toMatchObject({ garminConnected: true, needsRelogin: false });
 
   // Push uses KV token, gets 401, refreshes via stored refresh token, retries
   const push = await handleRequest(new Request('https://w.example/api/workouts/push', {
@@ -1042,7 +1032,7 @@ test('Worker in-app Garmin login stores DI tokens in KV (with 2FA session), uses
   const out = await (await handleRequest(new Request('https://w.example/api/auth/logout', {
     method: 'POST', headers: auth, body: '{}'
   }), env, null, mockFetch)).json();
-  expect(out).toMatchObject({ ok: true, status: 'disconnected', garminConfigured: false });
+  expect(out).toMatchObject({ ok: true, status: 'disconnected' });
   expect(kvStore.has('garmin_di_token_v1')).toBe(false);
 });
 
@@ -1064,7 +1054,7 @@ test('App E2E: connects Garmin account from settings (login + 2FA) without stori
       if (body.email) return json({ ok: true, status: 'mfa_required', mfaMethod: 'email', mfaSession: 'a'.repeat(36) });
       return json({ ok: true, status: 'connected', connectedAt: Date.now() });
     }
-    if (req.url().endsWith('/api/auth/logout')) return json({ ok: true, status: 'disconnected', garminConfigured: false });
+    if (req.url().endsWith('/api/auth/logout')) return json({ ok: true, status: 'disconnected' });
     return route.fulfill({ status: 404, headers: cors, body: '{}' });
   });
   page.on('dialog', d => d.accept());
@@ -1082,7 +1072,9 @@ test('App E2E: connects Garmin account from settings (login + 2FA) without stori
   await expect(page.locator('#garminLoginPassword')).toHaveValue('');
   await page.fill('#garminMfaCode', '123456');
   await page.click('#garminLoginBtn');
-  await expect(page.locator('#garminLoginState')).toContainText('Garmin-Konto verbunden');
+  await expect(page.locator('#garminLoginState')).toContainText('Mit Garmin Connect verbunden');
+  await expect(page.locator('#garminConnBadge')).toHaveAttribute('data-state', 'connected');
+  await expect(page.locator('#garminLoginForm')).toBeHidden();
   await expect(page.locator('#garminMfaGroup')).toBeHidden();
 
   expect(loginBodies[0]).toEqual({ email: 'me@example.com', password: 'hunter2' });
@@ -1091,6 +1083,6 @@ test('App E2E: connects Garmin account from settings (login + 2FA) without stori
   expect(stored).not.toContain('hunter2');
   expect(stored).not.toContain('me@example.com');
 
-  await page.getByRole('button', { name: 'Abmelden' }).click();
+  await page.click('#garminLogoutBtn');
   await expect(page.locator('#garminLoginState')).toContainText('Nicht verbunden');
 });

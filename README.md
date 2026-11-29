@@ -4,7 +4,7 @@
 | --- | --- |
 | **Zweck** | Überblick über Architektur, Funktionsumfang, Build und Tests der IRON.LOG-PWA |
 | **Zielgruppe** | Nutzer, die die App selbst hosten, und Entwickler, die sie erweitern |
-| **Stand** | `v15` (geprüft am 2026-11-29) |
+| **Stand** | `v18` (geprüft am 2026-11-29) |
 
 IRON.LOG ist eine offline-fähige Progressive Web App (PWA) für Krafttraining, Cardio/WOD, Körpergewicht und Ernährung. Alle Trainings- und Ernährungsdaten bleiben lokal im Browser (`localStorage`). Optional ergänzt ein persönlicher Cloudflare Worker (Free Tier) einen direkten Zwei-Wege-Sync mit Garmin Connect, sodass die App auch aus **Firefox auf Android** (ohne Web Bluetooth) mit einer **Garmin Forerunner 245 Music** zusammenarbeitet.
 
@@ -13,16 +13,16 @@ IRON.LOG ist eine offline-fähige Progressive Web App (PWA) für Krafttraining, 
 ```
 ┌──────────────────────────────────────────────┐
 │ IRON.LOG PWA (statisches HTML/JS, offline)   │
-│  index.html + sw.js (v15) + garmin-*.js      │
+│  index.html + sw.js (v18) + garmin-*.js      │
 │  Speicher: localStorage (nur auf dem Gerät)  │
 └───────────────┬──────────────────────┬───────┘
                 │ HTTPS + Bearer Token │ Offline-Fallbacks:
                 ▼                      │ .FIT (USB) / BLE / JSON
 ┌───────────────────────────────┐      ▼
 │ Persönlicher Cloudflare Worker│   ┌────────────────────┐
-│ worker/ (DI OAuth2 + opt. KV) │   │ Garmin-Uhr / Datei │
+│ worker/ (Garmin-Login + KV)   │   │ Garmin-Uhr / Datei │
 └───────────────┬───────────────┘   └────────────────────┘
-                │ DI OAuth2 (Secrets im Worker)
+                │ DI OAuth2 (Tokens im Worker-KV)
                 ▼
 ┌───────────────────────────────┐
 │ Garmin Connect ⇄ Garmin-Uhr   │
@@ -31,7 +31,7 @@ IRON.LOG ist eine offline-fähige Progressive Web App (PWA) für Krafttraining, 
 
 Warum diese Trennung besteht:
 
-- **Keine Geheimnisse im Browser:** Die PWA kennt weder dein Garmin-Passwort noch Garmin-OAuth-Tokens. Alle Garmin-Secrets liegen ausschließlich im persönlichen Cloudflare Worker; `Export (JSON)` entfernt das `IRONLOG_SYNC_TOKEN` automatisch.
+- **Keine Geheimnisse im Browser:** Die PWA speichert weder dein Garmin-Passwort noch Garmin-OAuth-Tokens. Beim Verbinden unter **Einstellungen → Garmin** geht das Passwort einmalig an deinen persönlichen Cloudflare Worker, der nur die Garmin-Tokens (KV) behält; `Export (JSON)` entfernt das `IRONLOG_SYNC_TOKEN` automatisch.
 - **Einheitlicher Übungskatalog:** `garmin-catalog.js` bildet die gemeinsame Quelle für `.FIT`-Export (`garmin.js`), Connect-Workout-JSON (`garmin-connect.js`) und Rück-Sync (`garmin-sync.js`), geprüft gegen `@garmin/fitsdk`.
 - **Sofortige Updates trotz Offline-Cache:** `sw.js` lädt App-HTML und lokale `.js`-Dateien nach dem Prinzip „Netz zuerst mit Cache-Fallback“ und umgeht API-Aufrufe (`/api/*` und `Authorization`-Header). `tools/build-dist.mjs` bricht den Build ab, falls `APP_VERSION` in `index.html` und `CACHE` in `sw.js` auseinanderlaufen.
 
@@ -39,12 +39,12 @@ Warum diese Trennung besteht:
 
 | Dokument | Inhalt | Wann öffnen |
 | --- | --- | --- |
-| [`worker/README.md`](worker/README.md) | Einrichtung, Secrets, KV-Cache, API-Referenz und Fehlerbehebung des Cloudflare Workers | Wenn du Garmin Connect per Cloud-Sync einrichtest oder aktualisierst |
+| [`worker/README.md`](worker/README.md) | Einrichtung, Garmin-Login, API-Referenz und Fehlerbehebung des Cloudflare Workers | Wenn du Garmin Connect per Cloud-Sync einrichtest oder aktualisierst |
 | [`GARMIN-RELEASE-0.md`](GARMIN-RELEASE-0.md) | Offline-Wege (USB `.FIT`, Web Bluetooth, Connect-JSON) und Hardware-Checkliste für echte Uhren | Wenn du ohne Cloudflare Worker arbeitest oder eine neue Uhr testest |
 
 ## Funktionen
 
-- **Sichtbare App-Version:** Die aktive Version (`v15`) steht im Header unter dem Logo, im Footer unter **Heute** und in den **Einstellungen**, damit du nach einem Deploy sofort siehst, ob das Update auf dem Smartphone angekommen ist.
+- **Sichtbare App-Version:** Die aktive Version (`v18`) steht im Header unter dem Logo, im Footer unter **Heute** und in den **Einstellungen**, damit du nach einem Deploy sofort siehst, ob das Update auf dem Smartphone angekommen ist.
 - **Trainings-Tracking:** Pausen-Timer mit Ring-Anzeige, Supersätze, Progressions-Hinweise, Fortschritts-Diagramme und Kalender-Tagesdetails.
 - **Live-Bearbeitung im Training:** Übungen während einer laufenden Einheit tauschen (1-Tipp-Alternative aus dem Plan oder Katalog-Suche), hinzufügen, entfernen, per `↑`/`↓` umsortieren, einer Supersatz-Gruppe (`A`–`D`) zuordnen und Sätze (`+ Satz`/`− Satz`) anpassen. Änderungen gelten auf Wunsch nur für heute oder werden direkt im aktiven Plan gespeichert.
 - **Garmin-Sync (Cloudflare Worker, Free Tier):**

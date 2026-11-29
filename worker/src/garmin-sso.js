@@ -70,43 +70,6 @@ function makeSsoError(message, { step, upstreamStatus = null, httpStatus = 502, 
 }
 
 /**
- * Step 1 probe (no credentials): checks whether Cloudflare Worker egress
- * can load Garmin's mobile sign-in page and obtain session cookies without 403/429.
- */
-export async function probeGarminSso(env, fetchFn = fetch) {
-  const domain = normalizeGarminDomain(env?.GARMIN_DOMAIN);
-  const service = iosServiceUrl(domain);
-  const qs = new URLSearchParams({ clientId: IOS_SSO_CLIENT_ID, service });
-  const signinUrl = `${ssoBase(domain)}/mobile/sso/en_US/sign-in?${qs.toString()}`;
-
-  const resp = await fetchWithTimeout(fetchFn, signinUrl, {
-    method: 'GET',
-    redirect: 'manual',
-    headers: {
-      'User-Agent': IOS_LOGIN_UA,
-      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-      'Accept-Language': 'en-US,en;q=0.9'
-    }
-  });
-
-  const jar = mergeCookies({}, resp.headers);
-  const cookieNames = Object.keys(jar);
-  const contentType = resp.headers.get('content-type') || '';
-
-  return {
-    ok: resp.status >= 200 && resp.status < 300,
-    domain,
-    status: resp.status,
-    blocked: resp.status === 403 || resp.status === 429,
-    contentType,
-    cookieCount: cookieNames.length,
-    cookieNames,
-    hasSessionCookie: cookieNames.some(c => /^session/i.test(c)),
-    hasCfBm: cookieNames.includes('__cf_bm')
-  };
-}
-
-/**
  * Step 3: Exchange a Garmin CAS service ticket (ST-...) for native DI OAuth2 tokens.
  * Reusable for both direct Worker SSO (Path 1) and browser-assisted ticket login (Path 2).
  */

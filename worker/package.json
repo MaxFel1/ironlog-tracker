@@ -7,10 +7,7 @@
     "deploy": "wrangler deploy",
     "deploy:dry": "wrangler deploy --dry-run",
     "tail": "wrangler tail",
-    "setup": "bash scripts/setup-testrun.sh",
-    "setup:temp": "bash scripts/setup-testrun.sh --temporary",
-    "setup:kv": "bash scripts/setup-kv.sh",
-    "test:path1": "bash scripts/test-path1-sso.sh"
+    "setup:kv": "bash scripts/setup-kv.sh"
   },
   "devDependencies": {
     "wrangler": "^4.45.0"
