@@ -4,6 +4,8 @@
   'use strict';
 
   const SPORT = { sportTypeId: 5, sportTypeKey: 'strength_training', displayOrder: 5 };
+  const SPORT_CARDIO = { sportTypeId: 6, sportTypeKey: 'cardio_training', displayOrder: 6 };
+  const SPORT_RUNNING = { sportTypeId: 1, sportTypeKey: 'running', displayOrder: 1 };
   const FALLBACK_CATALOG = {
     'bankdrücken langhantel': ['BENCH_PRESS', 'BARBELL_BENCH_PRESS'],
     'schrägbankdrücken langhantel': ['BENCH_PRESS', 'INCLINE_BARBELL_BENCH_PRESS'],
@@ -39,8 +41,178 @@
   const REST = { stepTypeId: 5, stepTypeKey: 'rest', displayOrder: 5 };
   const REPEAT = { stepTypeId: 6, stepTypeKey: 'repeat', displayOrder: 6 };
   const NO_TARGET = { workoutTargetTypeId: 1, workoutTargetTypeKey: 'no.target', displayOrder: 1 };
+  const LAP = { conditionTypeId: 1, conditionTypeKey: 'lap.button', displayOrder: 1, displayable: true };
+  const DISTANCE = { conditionTypeId: 3, conditionTypeKey: 'distance', displayOrder: 3, displayable: true };
   const REPS = { conditionTypeId: 10, conditionTypeKey: 'reps', displayOrder: 10, displayable: true };
   const TIME = { conditionTypeId: 2, conditionTypeKey: 'time', displayOrder: 2, displayable: true };
+
+  function parseCardioEndCondition(ex) {
+    const raw = String(ex.target || ex.reps || '').trim();
+    const distMatch = /(\d+(?:[.,]\d+)?)\s*(km|m)\b/i.exec(raw);
+    if (distMatch) {
+      const val = parseFloat(distMatch[1].replace(',', '.'));
+      if (Number.isFinite(val) && val > 0) {
+        const meters = distMatch[2].toLowerCase() === 'km' ? Math.round(val * 1000) : Math.round(val);
+        return { endCondition: DISTANCE, endConditionValue: meters };
+      }
+    }
+    const minMatch = /(\d+(?:[.,]\d+)?)\s*(?:min\.?|minuten)\b/i.exec(raw);
+    if (minMatch) {
+      const val = parseFloat(minMatch[1].replace(',', '.'));
+      if (Number.isFinite(val) && val > 0) {
+        return { endCondition: TIME, endConditionValue: Math.round(val * 60) };
+      }
+    }
+    const secMatch = /(\d+)\s*(?:s|sek\.?|sec\.?)\b/i.exec(raw);
+    if (secMatch) {
+      const val = parseInt(secMatch[1], 10);
+      if (Number.isFinite(val) && val > 0) {
+        return { endCondition: TIME, endConditionValue: val };
+      }
+    }
+    return { endCondition: LAP, endConditionValue: null };
+  }
+
+  function isPureCardioDay(day) {
+    return Array.isArray(day.exercises) && day.exercises.length > 0 &&
+      day.exercises.every(ex => ex && ex.type === 'cardio');
+  }
+
+  function buildCardioOrWodWorkout(day, options = {}) {
+    const format = day.format || 'standard';
+    const allRunning = isPureCardioDay(day) && day.exercises.every(ex => /lauf|run|sprint|jog/i.test(String(ex.name || '')));
+    const sport = allRunning ? SPORT_RUNNING : SPORT_CARDIO;
+    const steps = [];
+    let order = 0;
+
+    if (format === 'amrap') {
+      const minutes = Math.max(1, Math.floor(number(day.timeCap, 15)));
+      const summary = day.exercises.map(ex => {
+        const tgt = String(ex.target || ex.reps || '').trim();
+        return tgt ? `${ex.name} (${tgt})` : ex.name;
+      }).join(' · ');
+      steps.push({
+        type: 'ExecutableStepDTO',
+        stepOrder: ++order,
+        stepType: STEP,
+        endCondition: TIME,
+        endConditionValue: minutes * 60,
+        targetType: NO_TARGET,
+        description: `IRON.LOG AMRAP ${minutes}': ${summary}`.slice(0, 200)
+      });
+    } else if (format === 'emom') {
+      const timeCap = Math.max(1, Math.floor(number(day.timeCap, day.exercises.length * 3)));
+      const rounds = Math.max(1, Math.floor(timeCap / day.exercises.length));
+      const groupOrder = ++order;
+      const children = day.exercises.map(ex => {
+        const tgt = String(ex.target || ex.reps || '').trim();
+        return {
+          type: 'ExecutableStepDTO',
+          stepOrder: ++order,
+          stepType: STEP,
+          endCondition: TIME,
+          endConditionValue: 60,
+          targetType: NO_TARGET,
+          description: [`IRON.LOG: ${ex.name}`, tgt, String(ex.cues || '').trim()].filter(Boolean).join(' · ').slice(0, 200)
+        };
+      });
+      const repeatGroup = {
+        type: 'RepeatGroupDTO',
+        stepOrder: groupOrder,
+        stepType: REPEAT,
+        numberOfIterations: rounds,
+        endCondition: { conditionTypeId: 7, conditionTypeKey: 'iterations', displayOrder: 7, displayable: false },
+        endConditionValue: rounds,
+        smartRepeat: false,
+        workoutSteps: children
+      };
+      if (options.skipLastRestStep === true) repeatGroup.skipLastRestStep = true;
+      steps.push(repeatGroup);
+    } else if (format === 'rounds') {
+      const rounds = Math.max(1, Math.min(99, Math.floor(number(day.rounds, 3))));
+      const groupOrder = ++order;
+      const children = day.exercises.map(ex => {
+        const cond = parseCardioEndCondition(ex);
+        const tgt = String(ex.target || ex.reps || '').trim();
+        const step = {
+          type: 'ExecutableStepDTO',
+          stepOrder: ++order,
+          stepType: STEP,
+          endCondition: cond.endCondition,
+          targetType: NO_TARGET,
+          description: [`IRON.LOG: ${ex.name}`, tgt, String(ex.cues || '').trim()].filter(Boolean).join(' · ').slice(0, 200)
+        };
+        if (cond.endConditionValue != null) step.endConditionValue = cond.endConditionValue;
+        return step;
+      });
+      const repeatGroup = {
+        type: 'RepeatGroupDTO',
+        stepOrder: groupOrder,
+        stepType: REPEAT,
+        numberOfIterations: rounds,
+        endCondition: { conditionTypeId: 7, conditionTypeKey: 'iterations', displayOrder: 7, displayable: false },
+        endConditionValue: rounds,
+        smartRepeat: false,
+        workoutSteps: children
+      };
+      if (options.skipLastRestStep === true) repeatGroup.skipLastRestStep = true;
+      steps.push(repeatGroup);
+    } else {
+      // 'for_time' or pure cardio day ('standard' with all cardio exercises)
+      for (const ex of day.exercises) {
+        const rawSets = Array.isArray(ex.sets) ? ex.sets.length : number(ex.sets, 1);
+        const sets = Math.max(1, Math.min(99, Math.floor(rawSets || 1)));
+        const cond = parseCardioEndCondition(ex);
+        const tgt = String(ex.target || ex.reps || '').trim();
+        const rest = Math.max(0, Math.floor(number(ex.rest, 0)));
+        const makeStep = () => {
+          const s = {
+            type: 'ExecutableStepDTO',
+            stepOrder: ++order,
+            stepType: STEP,
+            endCondition: cond.endCondition,
+            targetType: NO_TARGET,
+            description: [`IRON.LOG: ${ex.name}`, tgt, String(ex.cues || '').trim()].filter(Boolean).join(' · ').slice(0, 200)
+          };
+          if (cond.endConditionValue != null) s.endConditionValue = cond.endConditionValue;
+          return s;
+        };
+        if (sets > 1) {
+          const groupOrder = ++order;
+          const children = [makeStep()];
+          if (rest > 0) {
+            children.push({
+              type: 'ExecutableStepDTO', stepOrder: ++order, stepType: REST,
+              endCondition: TIME, endConditionValue: rest, targetType: NO_TARGET
+            });
+          }
+          const repeatGroup = {
+            type: 'RepeatGroupDTO', stepOrder: groupOrder, stepType: REPEAT,
+            numberOfIterations: sets,
+            endCondition: { conditionTypeId: 7, conditionTypeKey: 'iterations', displayOrder: 7, displayable: false },
+            endConditionValue: sets, smartRepeat: false, workoutSteps: children
+          };
+          if (options.skipLastRestStep === true) repeatGroup.skipLastRestStep = true;
+          steps.push(repeatGroup);
+        } else {
+          steps.push(makeStep());
+          if (rest > 0) {
+            steps.push({
+              type: 'ExecutableStepDTO', stepOrder: ++order, stepType: REST,
+              endCondition: TIME, endConditionValue: rest, targetType: NO_TARGET
+            });
+          }
+        }
+      }
+    }
+
+    return {
+      sportType: sport,
+      workoutName: String(day.name || day.code || 'IRON.LOG').slice(0, 60),
+      description: `IRON.LOG · Trainingstag ${day.code || ''}`.trim(),
+      workoutSegments: [{ segmentOrder: 1, sportType: sport, workoutSteps: steps }]
+    };
+  }
 
   function normalizeName(name) {
     return String(name || '').trim().toLocaleLowerCase('de');
@@ -67,8 +239,10 @@
   }
   function buildWorkout(day, history, options = {}) {
     if (!day) throw new Error('Kein Trainingstag ausgewählt.');
-    if (day.format && day.format !== 'standard') throw new Error('Connect-Export unterstützt nur Krafttrainingspläne.');
     if (!Array.isArray(day.exercises) || day.exercises.length === 0) throw new Error('Dieser Trainingstag enthält keine Übungen.');
+    if ((day.format && day.format !== 'standard') || isPureCardioDay(day)) {
+      return buildCardioOrWodWorkout(day, options);
+    }
 
     const allowFallback = !!options.allowFallback;
     const steps = [];

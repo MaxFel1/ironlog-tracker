@@ -1187,7 +1187,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     </svg>
     <div class="brand-text">
       <div class="logo">IRON<span class="plate" aria-hidden="true"></span>LOG</div>
-      <div class="logo-tag">Plan · Train · Track</div>
+      <div class="logo-tag">Plan · Train · Track · <span id="appVersionTag">v15</span></div>
     </div>
   </div>
   <div style="display:flex; align-items:center; gap:14px;">
@@ -1794,6 +1794,16 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
         <input type="number" id="exEditRest" min="0" max="600" step="15" value="90" inputmode="numeric">
       </div>
     </div>
+    <div class="input-group">
+      <label>Supersatz-Gruppe</label>
+      <select id="exEditGroup">
+        <option value="">Kein Supersatz (Einzelübung)</option>
+        <option value="A">Supersatz A</option>
+        <option value="B">Supersatz B</option>
+        <option value="C">Supersatz C</option>
+        <option value="D">Supersatz D</option>
+      </select>
+    </div>
     <div class="input-group" style="margin-top:4px;">
       <div style="display:flex; align-items:center; gap:10px;">
         <input type="checkbox" id="exEditPersistPlan" style="width:auto; transform:scale(1.3);">
@@ -1897,9 +1907,23 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
       <input type="password" id="setGarminWorkerToken" placeholder="IRONLOG_SYNC_TOKEN" onchange="saveGarminSyncSettings()">
     </div>
     <div class="input-group">
+      <label>Kalender-Planung beim Senden</label>
+      <select id="setGarminScheduleMode" onchange="saveGarminSyncSettings()">
+        <option value="today">Heute im Garmin-Kalender einplanen</option>
+        <option value="tomorrow">Morgen im Garmin-Kalender einplanen</option>
+        <option value="none">Nicht automatisch einplanen</option>
+      </select>
+    </div>
+    <div class="input-group">
       <div style="display:flex; align-items:center; gap:12px;">
-        <input type="checkbox" id="setGarminScheduleToday" onchange="saveGarminSyncSettings()" style="width:auto; transform:scale(1.4);">
-        <span style="font-size:14px; color:var(--text-dim);">Workout automatisch für heute im Garmin-Kalender einplanen</span>
+        <input type="checkbox" id="setGarminUpdateExisting" onchange="saveGarminSyncSettings()" style="width:auto; transform:scale(1.4);">
+        <span style="font-size:14px; color:var(--text-dim);">Bestehendes Garmin-Workout aktualisieren (keine Duplikate)</span>
+      </div>
+    </div>
+    <div class="input-group">
+      <div style="display:flex; align-items:center; gap:12px;">
+        <input type="checkbox" id="setGarminIncludeCardio" onchange="saveGarminSyncSettings()" style="width:auto; transform:scale(1.4);">
+        <span style="font-size:14px; color:var(--text-dim);">Auch Cardio- &amp; WOD-Aktivitäten beim Sync importieren</span>
       </div>
     </div>
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
@@ -1995,7 +2019,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     <div style="height:16px"></div>
     <div style="border-top:1px solid var(--border); padding-top:14px; font-family:'JetBrains Mono',monospace; font-size:13px; color:var(--text-dim);">
       Besitzer: <span id="settingsOwner" style="color:var(--text);">—</span><br>
-      IRON.LOG — Hypertrophy Tracker
+      IRON.LOG <span id="settingsVersion" style="color:var(--accent);">v15</span> — Hypertrophy Tracker
     </div>
     <div style="height:16px"></div>
     <button class="btn" onclick="closeSettings()">Fertig</button>
@@ -2584,6 +2608,8 @@ const FOOD_DB = [
    STATE & STORAGE
    ================================================================= */
 const STORAGE_KEY = "ironlog_v1";
+const APP_VERSION = "v15";
+window.APP_VERSION = APP_VERSION;
 
 /* --- FEEDBACK-KONFIGURATION ---------------------------------------
    Für zentrales Sammeln von Feedback (kein eigener Server nötig):
@@ -2593,7 +2619,7 @@ const STORAGE_KEY = "ironlog_v1";
    Dann landen alle Rückmeldungen in deinem Postfach.
    Ohne Key: Fallback auf E-Mail (feedbackEmail) bzw. nur lokale Speicherung. */
 const FEEDBACK_CONFIG = {
-  accessKey: "454b6fdb-207d-45e2-9c37-42e744623941",   // Web3Forms Access Key
+  accessKey: "",                 // optional: eigener Web3Forms Access Key
   feedbackEmail: ""              // optional: E-Mail für mailto-Fallback
 };
 
@@ -2745,10 +2771,31 @@ function normalizeState() {
   if (typeof state.settings.textScale !== 'number') state.settings.textScale = 1;
   if (typeof state.settings.kbAutoHideSec !== 'number') state.settings.kbAutoHideSec = 5;
   if (!state.settings.garminSync || typeof state.settings.garminSync !== 'object') {
-    state.settings.garminSync = { workerUrl: '', token: '', autoScheduleToday: true, lastSync: null };
+    state.settings.garminSync = {
+      workerUrl: '',
+      token: '',
+      autoScheduleToday: true,
+      scheduleMode: 'today',
+      updateExisting: true,
+      includeCardio: false,
+      lastPushedWorkouts: {},
+      lastSync: null
+    };
   }
   if (typeof state.settings.garminSync.autoScheduleToday !== 'boolean') {
     state.settings.garminSync.autoScheduleToday = true;
+  }
+  if (!['today', 'tomorrow', 'none'].includes(state.settings.garminSync.scheduleMode)) {
+    state.settings.garminSync.scheduleMode = state.settings.garminSync.autoScheduleToday ? 'today' : 'none';
+  }
+  if (typeof state.settings.garminSync.updateExisting !== 'boolean') {
+    state.settings.garminSync.updateExisting = true;
+  }
+  if (typeof state.settings.garminSync.includeCardio !== 'boolean') {
+    state.settings.garminSync.includeCardio = false;
+  }
+  if (!state.settings.garminSync.lastPushedWorkouts || typeof state.settings.garminSync.lastPushedWorkouts !== 'object') {
+    state.settings.garminSync.lastPushedWorkouts = {};
   }
   if (!state.cycle || typeof state.cycle !== 'object') state.cycle = { lastPeriodStart: null, cycleLength: 28, autoDate: null };
   if (typeof state.cycle.cycleLength !== 'number') state.cycle.cycleLength = 28;
@@ -2850,15 +2897,9 @@ function normalizeState() {
 
   // --- Profil & Targets ---
   if (!state.profile) {
-    const hasData = (state.workoutHistory && state.workoutHistory.length) || (state.weights && state.weights.length);
     const latestWeight = state.weights && state.weights.length ? state.weights[state.weights.length-1].kg : null;
-    if (hasData) {
-      // bestehender Nutzer (Markus): Werte aus bisheriger App übernehmen
-      state.profile = { name: "Markus F.", sex: "m", age: 37, height: 183, weight: latestWeight || 84, activity: 1.6, goalDelta: 400 };
-    } else {
-      // frischer Start: neutrale Defaults, Nutzer konfiguriert selbst
-      state.profile = { name: "", sex: "m", age: 30, height: 178, weight: 78, activity: 1.55, goalDelta: 300 };
-    }
+    // neutrale Defaults, Nutzer konfiguriert selbst
+    state.profile = { name: "", sex: "m", age: 30, height: 178, weight: latestWeight || 78, activity: 1.55, goalDelta: 300 };
   }
   if (!state.targets) state.targets = computeTargets(state.profile);
   state.schemaVersion = 2;
@@ -3191,9 +3232,13 @@ function renderToday() {
   document.getElementById('startWorkoutBtn').innerHTML =
     state.activeWorkout ? '<svg class="ic"><use href="#ic-play"/></svg> Training fortsetzen' : '<svg class="ic"><use href="#ic-play"/></svg> Training starten';
 
-  // Besitzer/Profilname im Footer
+  // Besitzer/Profilname & Version im Header/Footer
+  const verEl = document.getElementById('appVersionTag');
+  if (verEl) verEl.textContent = APP_VERSION;
+  const setVerEl = document.getElementById('settingsVersion');
+  if (setVerEl) setVerEl.textContent = APP_VERSION;
   const ownerEl = document.getElementById('ownerLine');
-  if (ownerEl) ownerEl.textContent = `IRON.LOG · ${state.profile.name ? state.profile.name : 'Profil einrichten →'}`;
+  if (ownerEl) ownerEl.textContent = `IRON.LOG ${APP_VERSION} · ${state.profile.name ? state.profile.name : 'Profil einrichten →'}`;
 }
 
 document.getElementById('startWorkoutBtn').onclick = () => {
@@ -3442,15 +3487,20 @@ function exProgressionHint(ex, lastEx) {
   return `<div class="prog-hint"><svg class="ic"><use href="#ic-trophy"/></svg> Letzte Einheit ${sets.length}×${topReps}+ @ ${w0} kg voll geschafft – heute <b>${next} kg</b> versuchen</div>`;
 }
 
-function exActionsHtml(ex, note) {
+function exActionsHtml(ex, note, exIdx = -1, totalEx = 0) {
   const plateBtn = exMetrics(ex).includes('weight')
     ? `<button class="btn-small btn-ghost" onclick="openPlateCalc('${ex.id}')"><svg class="ic"><use href="#ic-target"/></svg> Scheiben</button>`
     : '';
   const altHtml = ex.alt
     ? `<button class="alt-chip" onclick="openExerciseModal('swap','${ex.id}',${escHtml(JSON.stringify(ex.alt))})">Alt: ${escHtml(ex.alt)}</button>`
     : '';
+  const reorderHtml = (totalEx > 1 && exIdx >= 0)
+    ? `<button type="button" class="btn-small btn-ghost" onclick="moveExercise('${ex.id}',-1)" ${exIdx <= 0 ? 'disabled' : ''} aria-label="Übung nach oben">↑</button>
+       <button type="button" class="btn-small btn-ghost" onclick="moveExercise('${ex.id}',1)" ${exIdx >= totalEx - 1 ? 'disabled' : ''} aria-label="Übung nach unten">↓</button>`
+    : '';
   return `<div class="exercise-actions">
           <button class="btn-small btn-ghost" onclick="openExerciseModal('swap','${ex.id}')"><svg class="ic"><use href="#ic-edit"/></svg> Tauschen</button>
+          ${reorderHtml}
           <button class="btn-small btn-ghost" onclick="openNotesModal('${ex.id}')"><svg class="ic"><use href="#ic-note"/></svg> ${note ? 'Notiz bearbeiten' : 'Notiz'}</button>
           ${plateBtn}
           <a class="btn-small btn-ghost" href="${ytSearchUrl(ex.name)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none; display:inline-flex; align-items:center; gap:5px;"><span style="color:#ff3b30;"><svg class="ic"><use href="#ic-play"/></svg></span> Technik</a>
@@ -3643,11 +3693,15 @@ function renderTraining() {
   // ohne Timer: erste unerledigte Einheit.
   const timerIdx = showTimer ? timerAnchorIdx(units, plan) : -1;
 
+  const flatExercises = units.flatMap(u => u.items);
+  const totalFlatEx = flatExercises.length;
+
   units.forEach((unit, idx) => {
     if (showTimer && idx === timerIdx) list.appendChild(makeGlobalTimerEl());
     if (unit.items.length < 2) {
       // Einzelübung (wie gehabt)
       const ex = unit.items[0];
+      const flatIdx = flatExercises.indexOf(ex);
       const { lastEx, sets } = exSetsState(ex, plan);
       const totalSets = exSetCount(ex);
       const allDone = sets.length > 0 && sets.every(s => s.done);
@@ -3670,7 +3724,7 @@ function renderTraining() {
         ${isStandardDay(plan) ? exProgressionHint(ex, lastEx) : ''}
         ${exSetTableHtml(ex, sets, lastEx, isStandardDay(plan))}
         ${exHoldHtml(ex)}
-        ${exActionsHtml(ex, note)}
+        ${exActionsHtml(ex, note, flatIdx, totalFlatEx)}
       </div>`;
       if (openExercises.has(ex.id)) wrap.classList.add('open');
       list.appendChild(wrap);
@@ -3680,6 +3734,7 @@ function renderTraining() {
       const firstId = unit.items[0].id;
       let done = 0, total = 0;
       const moves = unit.items.map((ex, mi) => {
+        const flatIdx = flatExercises.indexOf(ex);
         const { lastEx, sets } = exSetsState(ex, plan);
         const mTotal = exSetCount(ex);
         const mDone = sets.filter(s => s.done).length;
@@ -3700,7 +3755,7 @@ function renderTraining() {
           ${isStandardDay(plan) ? exProgressionHint(ex, lastEx) : ''}
           ${exSetTableHtml(ex, sets, lastEx, isStandardDay(plan))}
           ${exHoldHtml(ex)}
-          ${exActionsHtml(ex, note)}
+          ${exActionsHtml(ex, note, flatIdx, totalFlatEx)}
         </div>`;
       }).join('');
       const allDone = done === total && total > 0 && state.activeWorkout;
@@ -3732,7 +3787,7 @@ function renderTraining() {
   // Buttons
   const pushBtn = document.getElementById('trainingGarminPushBtn');
   if (pushBtn) {
-    pushBtn.style.display = isStandardDay(plan) ? 'block' : 'none';
+    pushBtn.style.display = totalFlatEx > 0 ? 'block' : 'none';
     pushBtn.innerHTML = `<svg class="ic"><use href="#ic-upload"/></svg> „${escHtml(plan.code || plan.name)}“ an Garmin senden`;
   }
   document.getElementById('finishWorkoutBtn').style.display =
@@ -3994,6 +4049,17 @@ function openExerciseModal(mode, exId = null, prefillName = '') {
   document.getElementById('exEditReps').value = currentEx ? (currentEx.reps || '8-10') : '8-10';
   document.getElementById('exEditRest').value = currentEx ? (currentEx.rest ?? 90) : 90;
   document.getElementById('exEditType').value = currentEx ? uiTypeFromExercise(currentEx) : 'strength';
+  const grpSel = document.getElementById('exEditGroup');
+  if (grpSel) {
+    const curGrp = currentEx && currentEx.group ? String(currentEx.group) : '';
+    if (curGrp && !Array.from(grpSel.options).some(o => o.value === curGrp)) {
+      const opt = document.createElement('option');
+      opt.value = curGrp;
+      opt.textContent = `Supersatz ${curGrp}`;
+      grpSel.appendChild(opt);
+    }
+    grpSel.value = curGrp;
+  }
 
   if (prefillName) {
     const preHit = findPickerItemByName(prefillName);
@@ -4069,6 +4135,7 @@ function confirmExerciseEdit() {
   const rest = Math.max(0, Math.min(600, parseInt(document.getElementById('exEditRest').value, 10) || 0));
   const uiType = document.getElementById('exEditType').value;
   const { type, metrics } = metricsForUiType(uiType);
+  const groupVal = String(document.getElementById('exEditGroup')?.value || '').trim() || null;
   const persistPlan = document.getElementById('exEditPersistPlan').checked;
 
   ensureActiveWorkout();
@@ -4109,7 +4176,7 @@ function confirmExerciseEdit() {
       cues: sameName ? (oldEx.cues || catalogHit?.cues || '') : (catalogHit?.cues || ''),
       alt: !sameName ? oldEx.name : (oldEx.alt || ''),
       target: uiType === 'timed' ? `${reps} halten` : '',
-      group: oldEx.group || null,
+      group: groupVal,
       sets: nextSets,
       swappedFrom: sameName ? (oldEx.swappedFrom || null) : (oldEx.swappedFrom || oldEx.name),
       addedInSession: oldEx.addedInSession
@@ -4148,7 +4215,7 @@ function confirmExerciseEdit() {
       cues: catalogHit?.cues || '',
       alt: '',
       target: uiType === 'timed' ? `${reps} halten` : '',
-      group: null,
+      group: groupVal,
       sets: setCount,
       addedInSession: true
     });
@@ -4156,15 +4223,30 @@ function confirmExerciseEdit() {
     if (persistPlan && planDay && Array.isArray(planDay.exercises)) {
       planDay.exercises.push({
         id: newId, name: rawName, type, metrics, sets: setCount, reps, rpe: '8', rest,
-        cues: added.cues, alt: '', ...(added.target ? { target: added.target } : {})
+        cues: added.cues, alt: '', ...(added.group ? { group: added.group } : {}),
+        ...(added.target ? { target: added.target } : {})
       });
     }
-    openExercises.add(newId);
+    openExercises.add(added.group ? unitExIds(newId)[0] : newId);
     saveState();
     closeExerciseModal();
     renderTraining();
     showToast(persistPlan ? `✓ Hinzugefügt & im Plan gespeichert: ${rawName}` : `✓ Übung hinzugefügt: ${rawName}`);
   }
+}
+
+function moveExercise(exId, dir) {
+  ensureActiveWorkout();
+  commitSetInputs();
+  const aw = state.activeWorkout;
+  const idx = aw.exercises.findIndex(e => e.id === exId);
+  const targetIdx = idx + dir;
+  if (idx < 0 || targetIdx < 0 || targetIdx >= aw.exercises.length) return;
+  const [moved] = aw.exercises.splice(idx, 1);
+  aw.exercises.splice(targetIdx, 0, moved);
+  openExercises.add(moved.group ? unitExIds(moved.id)[0] : moved.id);
+  saveState();
+  renderTraining();
 }
 
 function removeCurrentEditExercise() {
@@ -4847,11 +4929,15 @@ function openSettings() {
   const gs = state.settings.garminSync || {};
   const urlEl = document.getElementById('setGarminWorkerUrl');
   const tokEl = document.getElementById('setGarminWorkerToken');
-  const schEl = document.getElementById('setGarminScheduleToday');
+  const modeEl = document.getElementById('setGarminScheduleMode');
+  const updEl = document.getElementById('setGarminUpdateExisting');
+  const cardioEl = document.getElementById('setGarminIncludeCardio');
   const stEl = document.getElementById('garminSettingsStatus');
   if (urlEl) urlEl.value = gs.workerUrl || '';
   if (tokEl) tokEl.value = gs.token || '';
-  if (schEl) schEl.checked = gs.autoScheduleToday !== false;
+  if (modeEl) modeEl.value = gs.scheduleMode || (gs.autoScheduleToday === false ? 'none' : 'today');
+  if (updEl) updEl.checked = gs.updateExisting !== false;
+  if (cardioEl) cardioEl.checked = gs.includeCardio === true;
   if (stEl) stEl.textContent = gs.lastSync ? `Letzter Sync: ${new Date(gs.lastSync).toLocaleString('de-DE')}` : '';
   document.getElementById('settingsModal').classList.add('active');
 }
@@ -7457,12 +7543,17 @@ function exportData() {
 function saveGarminSyncSettings(showMsg = false) {
   const workerUrl = String(document.getElementById('setGarminWorkerUrl')?.value || '').trim().replace(/\/+$/, '');
   const token = String(document.getElementById('setGarminWorkerToken')?.value || '').trim();
-  const autoScheduleToday = !!document.getElementById('setGarminScheduleToday')?.checked;
+  const scheduleMode = document.getElementById('setGarminScheduleMode')?.value || 'today';
+  const updateExisting = document.getElementById('setGarminUpdateExisting')?.checked !== false;
+  const includeCardio = !!document.getElementById('setGarminIncludeCardio')?.checked;
   state.settings.garminSync = {
     ...(state.settings.garminSync || {}),
     workerUrl,
     token,
-    autoScheduleToday
+    scheduleMode,
+    autoScheduleToday: scheduleMode === 'today',
+    updateExisting,
+    includeCardio
   };
   saveState();
   if (showMsg) showToast('✓ Garmin-Sync-Einstellungen gespeichert');
@@ -7510,11 +7601,28 @@ async function pushActiveWorkoutToGarmin() {
   garminSyncBusy = true;
   try {
     const res = await GarminSync.pushWorkout(gs, day, state.workoutHistory);
+    if (res.workoutId) {
+      const dayKey = String(day?.code || day?.name || '').trim();
+      if (dayKey) {
+        const prevMap = (state.settings.garminSync?.lastPushedWorkouts && typeof state.settings.garminSync.lastPushedWorkouts === 'object')
+          ? state.settings.garminSync.lastPushedWorkouts
+          : {};
+        state.settings.garminSync = {
+          ...state.settings.garminSync,
+          lastPushedWorkouts: {
+            ...prevMap,
+            [dayKey]: { workoutId: String(res.workoutId), workoutName: res.workoutName, pushedAt: Date.now() }
+          }
+        };
+        saveState();
+      }
+    }
     const schedText = res.scheduled
       ? ` & für ${res.scheduleDate} eingeplant`
       : (res.scheduleError ? ` (Kalender-Planung fehlgeschlagen: ${res.scheduleError})` : '');
     const limitText = res.stepLimitWarning ? ` · Hinweis: ${res.stepCount} Schritte (>50-Limit der Forerunner 245).` : '';
-    const msg = `✓ „${res.workoutName}“ an Garmin Connect gesendet${schedText}.${limitText}`;
+    const actionText = res.updated ? 'in Garmin Connect aktualisiert' : 'an Garmin Connect gesendet';
+    const msg = `✓ „${res.workoutName}“ ${actionText}${schedText}.${limitText}`;
     if (statusEl) statusEl.textContent = msg;
     showToast(msg, Boolean(res.scheduleError || res.stepLimitWarning));
   } catch (err) {
@@ -7547,10 +7655,19 @@ async function syncFromGarminCloud() {
   if (statusEl) statusEl.textContent = 'Synchronisiere Krafttrainings von Garmin Connect…';
   garminSyncBusy = true;
   try {
-    const res = await GarminSync.syncActivities(gs, state.workoutHistory, state.plans, { limit: 10, activePlanId: state.activePlanId });
+    const res = await GarminSync.syncActivities(gs, state.workoutHistory, state.plans, {
+      limit: 10,
+      activePlanId: state.activePlanId,
+      activeWorkout: state.activeWorkout,
+      includeCardio: gs.includeCardio === true
+    });
     if (res.imported.length > 0) {
       res.imported.forEach(entry => state.workoutHistory.push(entry));
       sortWorkoutHistory();
+    }
+    if (res.reconciledActive && state.activeWorkout) {
+      state.activeWorkout = null;
+      stopTimer();
     }
     state.settings.garminSync = { ...gs, lastSync: Date.now() };
     saveState();
@@ -7559,8 +7676,9 @@ async function syncFromGarminCloud() {
     if (activeView === 'view-today') renderToday();
     if (activeView === 'view-training') renderTraining();
     const totalSets = res.imported.reduce((sum, e) => sum + (e.garmin?.totalSets || 0), 0);
+    const recNote = res.reconciledActive ? ' · Offene Session abgeschlossen.' : '';
     const msg = res.imported.length > 0
-      ? `✓ ${res.imported.length} Garmin-Training(s) synchronisiert (${totalSets} Sätze).`
+      ? `✓ ${res.imported.length} Garmin-Training(s) synchronisiert (${totalSets} Sätze).${recNote}`
       : `Alles aktuell (${res.skipped} bereits vorhanden).`;
     if (statusEl) statusEl.textContent = msg;
     showToast(msg);

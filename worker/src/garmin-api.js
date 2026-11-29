@@ -73,6 +73,11 @@ function isStrengthActivity(act) {
   return typeKey.includes('strength') || typeKey === 'fitness_equipment';
 }
 
+function isCardioOrWodActivity(act) {
+  const typeKey = String(act?.activityType?.typeKey || '').toLowerCase();
+  return /(?:cardio|running|treadmill|track_running|trail_running|indoor_rowing|rowing|cycling|indoor_cycling|hiit|elliptical|stair_climbing|cross_country|functional)/i.test(typeKey);
+}
+
 /**
  * Normalize Garmin Connect exerciseSets weight into kilograms.
  * Garmin's /exerciseSets endpoint returns weight in grams (e.g. 80000 = 80 kg)
@@ -113,22 +118,92 @@ function sanitizeWorkoutPayload(workout) {
   return copy;
 }
 
+function normalizeWorkoutId(raw) {
+  if (raw === null || raw === undefined) return null;
+  const s = String(raw).trim();
+  return /^\d+$/.test(s) ? s : null;
+}
+
+async function findExistingWorkoutIdByName(env, accessToken, workoutName, fetchFn) {
+  const target = String(workoutName || '').trim().toLowerCase();
+  if (!target) return null;
+  const base = apiBase(env);
+  const resp = await fetchWithTimeout(fetchFn, `${base}/workout-service/workouts?start=0&limit=50`, {
+    method: 'GET',
+    headers: authHeaders(env, accessToken)
+  });
+  if (resp.status === 401) {
+    throw garminError('Garmin OAuth2-Token abgelaufen (401).', 401);
+  }
+  if (!resp.ok) return null;
+  const list = await resp.json().catch(() => null);
+  if (!Array.isArray(list)) return null;
+  const hit = list.find(w => String(w?.workoutName || '').trim().toLowerCase() === target);
+  return normalizeWorkoutId(hit?.workoutId ?? hit?.id);
+}
+
 export async function pushWorkoutToConnect(env, accessToken, workout, options = {}, fetchFn = fetch) {
   const base = apiBase(env);
   const payload = sanitizeWorkoutPayload(workout);
-  const createResp = await fetchWithTimeout(fetchFn, `${base}/workout-service/workout`, {
-    method: 'POST',
-    headers: authHeaders(env, accessToken, { 'Content-Type': 'application/json' }),
-    body: JSON.stringify(payload)
-  });
+  let workoutId = null;
+  let workoutName = payload?.workoutName || 'IRON.LOG';
+  let updated = false;
 
-  if (!createResp.ok) {
-    const detail = await createResp.text().catch(() => '');
-    throw garminError(`Garmin Workout-Upload fehlgeschlagen (${createResp.status}): ${detail.slice(0, 200)}`, createResp.status);
+  if (options.updateExisting) {
+    const preferredId = normalizeWorkoutId(options.existingWorkoutId);
+    const candidateId = preferredId || await findExistingWorkoutIdByName(env, accessToken, workoutName, fetchFn);
+    const tryUpdate = async (targetId) => {
+      const numericId = Number(targetId);
+      const putPayload = { ...payload, workoutId: Number.isSafeInteger(numericId) ? numericId : targetId };
+      const putResp = await fetchWithTimeout(fetchFn, `${base}/workout-service/workout/${encodeURIComponent(String(targetId))}`, {
+        method: 'PUT',
+        headers: authHeaders(env, accessToken, { 'Content-Type': 'application/json' }),
+        body: JSON.stringify(putPayload)
+      });
+      if (putResp.status === 401) {
+        throw garminError('Garmin OAuth2-Token abgelaufen (401).', 401);
+      }
+      if (!putResp.ok) return null;
+      const text = await putResp.text().catch(() => '');
+      let bodyJson = null;
+      try { bodyJson = text ? JSON.parse(text) : null; } catch (_) {}
+      return {
+        workoutId: bodyJson?.workoutId ?? bodyJson?.id ?? (Number.isSafeInteger(numericId) ? numericId : targetId),
+        workoutName: bodyJson?.workoutName || workoutName
+      };
+    };
+
+    let putResult = candidateId ? await tryUpdate(candidateId) : null;
+    // If stored workoutId was deleted in Garmin Connect, try lookup by name once before creating a new workout
+    if (!putResult && preferredId) {
+      const byNameId = await findExistingWorkoutIdByName(env, accessToken, workoutName, fetchFn);
+      if (byNameId && byNameId !== preferredId) {
+        putResult = await tryUpdate(byNameId);
+      }
+    }
+    if (putResult) {
+      workoutId = putResult.workoutId;
+      workoutName = putResult.workoutName;
+      updated = true;
+    }
   }
 
-  const created = await createResp.json();
-  const workoutId = created?.workoutId ?? created?.id ?? null;
+  if (!updated) {
+    const createResp = await fetchWithTimeout(fetchFn, `${base}/workout-service/workout`, {
+      method: 'POST',
+      headers: authHeaders(env, accessToken, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload)
+    });
+
+    if (!createResp.ok) {
+      const detail = await createResp.text().catch(() => '');
+      throw garminError(`Garmin Workout-Upload fehlgeschlagen (${createResp.status}): ${detail.slice(0, 200)}`, createResp.status);
+    }
+
+    const created = await createResp.json();
+    workoutId = created?.workoutId ?? created?.id ?? null;
+    workoutName = created?.workoutName || workoutName;
+  }
 
   let scheduled = false;
   let scheduleDate = null;
@@ -150,21 +225,24 @@ export async function pushWorkoutToConnect(env, accessToken, workout, options = 
 
   return {
     workoutId,
-    workoutName: created?.workoutName || workout?.workoutName || 'IRON.LOG',
+    workoutName,
+    updated,
     scheduled,
     scheduleDate,
     ...(scheduleError ? { scheduleError } : {})
   };
 }
 
-export async function fetchRecentStrengthActivities(env, accessToken, { limit = 10, startDate = null } = {}, fetchFn = fetch) {
+export async function fetchRecentStrengthActivities(env, accessToken, { limit = 10, startDate = null, includeCardio = false } = {}, fetchFn = fetch) {
   const base = apiBase(env);
   const clampedLimit = Math.max(1, Math.min(20, Number(limit) || 10));
   const params = new URLSearchParams({
     start: '0',
-    limit: String(clampedLimit),
-    activityType: 'fitness_equipment'
+    limit: String(clampedLimit)
   });
+  if (!includeCardio) {
+    params.set('activityType', 'fitness_equipment');
+  }
   if (startDate && /^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
     params.set('startDate', startDate);
   }
@@ -180,12 +258,15 @@ export async function fetchRecentStrengthActivities(env, accessToken, { limit = 
   }
 
   const rawList = await listResp.json();
-  const candidates = (Array.isArray(rawList) ? rawList : []).filter(isStrengthActivity);
+  const candidates = (Array.isArray(rawList) ? rawList : []).filter(act =>
+    isStrengthActivity(act) || (includeCardio && isCardioOrWodActivity(act))
+  );
 
   const enriched = await mapWithConcurrency(candidates, 4, async (act) => {
     const activityId = act.activityId;
+    const isStrength = isStrengthActivity(act);
     let exerciseSets = [];
-    if (activityId != null) {
+    if (isStrength && activityId != null) {
       const setsResp = await fetchWithTimeout(fetchFn, `${base}/activity-service/activity/${encodeURIComponent(String(activityId))}/exerciseSets`, {
         method: 'GET',
         headers: authHeaders(env, accessToken)
@@ -213,13 +294,16 @@ export async function fetchRecentStrengthActivities(env, accessToken, { limit = 
       }
     }
 
+    const isCardio = !isStrength && isCardioOrWodActivity(act);
     return {
       activityId,
-      activityName: act.activityName || 'Garmin Krafttraining',
+      activityName: act.activityName || (isCardio ? 'Garmin Cardio' : 'Garmin Krafttraining'),
       activityType: act?.activityType?.typeKey || 'strength_training',
+      isCardio,
       startTimeLocal: act.startTimeLocal || null,
       startTimeGMT: act.startTimeGMT || null,
       durationSec: toPositiveInt(act.duration),
+      distanceMeters: toPositiveNumber(act.distance),
       calories: toPositiveInt(act.calories),
       avgHR: toPositiveInt(act.averageHR),
       maxHR: toPositiveInt(act.maxHR),
@@ -227,7 +311,7 @@ export async function fetchRecentStrengthActivities(env, accessToken, { limit = 
     };
   });
 
-  return enriched.filter(a => a.exerciseSets.length > 0);
+  return enriched.filter(a => a.exerciseSets.length > 0 || (includeCardio && a.isCardio && (a.durationSec || a.distanceMeters)));
 }
 
 export async function fetchActivityFitStream(env, accessToken, activityId, fetchFn = fetch) {

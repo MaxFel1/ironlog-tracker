@@ -9,7 +9,7 @@ Damit funktioniert der komplette Garmin-Umlauf direkt aus **Firefox auf Android*
 ## Sicherheit & Privatsphäre
 
 - Dein Garmin-Passwort wird **weder** in der PWA **noch** im Worker gespeichert.
-- Der Worker speichert ausschließlich dein langlebiges Garmin OAuth1-Token-Paar (sowie bei 2FA/MFA optional `GARMIN_MFA_TOKEN`) verschlüsselt als **Cloudflare Worker Secret**.
+- Der Worker speichert ausschließlich deine Garmin DI-OAuth2-Tokens (`GARMIN_DI_TOKEN`, `GARMIN_DI_REFRESH_TOKEN`, `GARMIN_DI_CLIENT_ID`) verschlüsselt als **Cloudflare Worker Secret**.
 - Der Zugriff von IRON.LOG auf deinen Worker ist durch ein eigenes `IRONLOG_SYNC_TOKEN` (Constant-Time-Prüfung) + CORS (`ALLOWED_ORIGINS`) geschützt.
 
 ## Schnellstart (1 Befehl für den Testrun)
@@ -67,16 +67,24 @@ npx wrangler secret put GARMIN_OAUTH1_SECRET
 npx wrangler secret put GARMIN_MFA_TOKEN
 ```
 
-*(Optional: Für persistentes Token-Caching über Isolate-Neustarts hinweg kannst du einen kostenlosen Cloudflare-KV-Namespace anlegen und in `wrangler.jsonc` als `TOKEN_CACHE` einbinden. Ohne KV nutzt der Worker bereits einen In-Memory-Cache im laufenden Isolat.)*
+### Optional: Dauerhafter KV-Cache (`TOKEN_CACHE`)
+
+Damit automatisch rotierte Garmin-DI-Refresh-Tokens auch Worker-Neustarts überleben, kannst du einmalig einen kostenlosen Cloudflare-KV-Namespace anlegen und binden:
+
+```sh
+npm --prefix worker run setup:kv
+```
+
+*(Ohne KV nutzt der Worker bereits einen In-Memory-Cache im laufenden Isolat.)*
 
 ## Testrun-Checkliste (Firefox auf Android + Forerunner 245 Music)
 
-1. **App öffnen**: `https://jo3rg.github.io/ironlog-tracker/` in **Firefox auf Android** (einmal neu laden, damit Service Worker `ironlog-v11` aktiv wird).
+1. **App öffnen**: `https://jo3rg.github.io/ironlog-tracker/` in **Firefox auf Android** (oben im Header steht die aktive Version, z. B. `v15`).
 2. **Verbinden**: Oben rechts **Einstellungen (⚙)** → **Garmin Sync (Cloudflare Worker)** → Worker-URL & Sync-Token eintragen → **Verbindung testen** (erwartet: `✓ Verbunden – Garmin-Secrets aktiv`).
-3. **Live-Änderung testen**: Auf **Heute** → **Training starten** → bei einer Übung **Tauschen** (oder 1-Tipp **`Alt:`**-Chip) nutzen, eine Übung über **+ Übung hinzufügen** ergänzen, einen Satz mit **`+ Satz`** testen und Dezimalgewicht (z. B. `82,5`) eintippen + direkt auf **✓** tippen.
-4. **Auf die Forerunner 245 Music senden**: Auf **Training** → **„UA“ an Garmin senden** tippen → Toast bestätigt Upload + Kalender-Einplanung für heute.
-5. **Uhr synchronisieren & trainieren**: Garmin-Connect-App am Android-Handy öffnen und synchronisieren → auf der **Forerunner 245 Music** unter **Krafttraining → Trainingskalender / Trainings** das geplante IRON.LOG-Workout starten, ein paar Sätze (oder komplettes Training) tracken und speichern → erneut mit Garmin Connect synchronisieren.
-6. **Zurück nach IRON.LOG synchronisieren**: In IRON.LOG auf **Heute** → **Garmin Sync** tippen → Toast zeigt importierte Sätze; unter **Stats → Kalender** den Tag öffnen und prüfen, dass Sätze, Gewichte, Dauer, Ø/Max-Puls und Kalorien angezeigt werden.
+3. **Live-Änderung testen**: Auf **Heute** → **Training starten** → Übung **Tauschen** (oder 1-Tipp **`Alt:`**-Chip), Reihenfolge mit **`↑`/`↓`** ändern, Supersatz-Gruppe wählen oder eine Übung über **+ Übung hinzufügen** ergänzen.
+4. **Auf die Forerunner 245 Music senden**: Auf **Training** → **„UA“ an Garmin senden** tippen → Toast bestätigt Upload/Aktualisierung + Kalender-Einplanung (Heute / Morgen / ohne Datum). Funktioniert auch für Cardio- & WOD-Tage!
+5. **Uhr synchronisieren & trainieren**: Garmin-Connect-App am Android-Handy öffnen und synchronisieren → auf der **Forerunner 245 Music** unter **Krafttraining → Trainingskalender / Trainings** das geplante IRON.LOG-Workout starten, Sätze tracken und speichern → erneut mit Garmin Connect synchronisieren.
+6. **Zurück nach IRON.LOG synchronisieren**: In IRON.LOG auf **Heute** → **Garmin Sync** tippen → Toast zeigt importierte Sätze (eine noch offene passende Session wird automatisch abgeglichen & abgeschlossen); unter **Stats → Kalender** den Tag öffnen und bei Bedarf über **Gewichte nachtragen** fehlende Gewichte mit `↓ alle` ergänzen.
 
 ### Live-Logs beim Testrun (optional)
 
@@ -91,6 +99,6 @@ npm --prefix worker run tail
 Alle Endpunkte erwarten `Authorization: Bearer <IRONLOG_SYNC_TOKEN>`.
 
 - `GET /api/health` — Prüft Verbindung, Token und ob Garmin-Secrets konfiguriert sind.
-- `POST /api/workouts/push` — Body `{ workout, scheduleDate?: "YYYY-MM-DD" }` (max. 256 KB). Erstellt das Krafttraining in Garmin Connect und plant es optional im Kalender ein.
-- `GET /api/activities?limit=10&startDate=YYYY-MM-DD` — Liefert die letzten Krafttrainings inkl. aktiver Sätze (`exerciseSets`), Puls, Dauer und Kalorien.
+- `POST /api/workouts/push` — Body `{ workout, scheduleDate?: "YYYY-MM-DD", updateExisting?: boolean, existingWorkoutId?: string }` (max. 256 KB). Erstellt oder aktualisiert das Training in Garmin Connect (Kraft, Cardio & WOD) und plant es optional im Kalender ein.
+- `GET /api/activities?limit=10&startDate=YYYY-MM-DD&includeCardio=1` — Liefert die letzten Krafttrainings inkl. aktiver Sätze (`exerciseSets`), Puls, Dauer und Kalorien (optional auch Cardio/WOD).
 - `GET /api/activities/:id/fit` — Streamt die Original-`.zip`/`.fit`-Datei einer Aktivität.

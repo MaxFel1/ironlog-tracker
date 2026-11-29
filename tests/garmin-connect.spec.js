@@ -66,3 +66,42 @@ test('downloads the selected workout as Connect JSON from the app UI', async ({p
   expect(payload.sportType.sportTypeKey).toBe('strength_training');
   expect(payload.workoutSegments[0].workoutSteps.length).toBeGreaterThan(0);
 });
+
+test('builds Garmin Connect workouts for Cardio and WOD formats (ENG, EMOM, AMRAP, For Time, Rounds) without skipLastRestStep', async ({page}) => {
+  await openApp(page);
+  const res = await page.evaluate(() => {
+    const days = HYROX_DEMO_PLAN.days.filter(d => d.code !== 'KR');
+    return days.map(day => {
+      const payload = GarminConnectAdapter.buildWorkout(day, [], { allowFallback: true });
+      const rawJson = JSON.stringify(payload);
+      return {
+        code: day.code,
+        sport: payload.sportType.sportTypeKey,
+        steps: payload.workoutSegments[0].workoutSteps,
+        hasSkipLastRest: rawJson.includes('skipLastRestStep')
+      };
+    });
+  });
+
+  const byCode = Object.fromEntries(res.map(r => [r.code, r]));
+  for (const r of res) {
+    expect(r.hasSkipLastRest).toBe(false);
+    expect(r.steps.length).toBeGreaterThan(0);
+  }
+  // EMOM 12 with 3 exercises -> 4 rounds x 3 x 60s
+  expect(byCode.EMOM.sport).toBe('cardio_training');
+  expect(byCode.EMOM.steps[0]).toMatchObject({ type: 'RepeatGroupDTO', numberOfIterations: 4 });
+  expect(byCode.EMOM.steps[0].workoutSteps[0]).toMatchObject({ endCondition: { conditionTypeKey: 'time' }, endConditionValue: 60 });
+  // ENG (pure cardio): 40 min -> 2400s time, 2000 m -> 2000m distance
+  expect(byCode.ENG.sport).toBe('cardio_training');
+  expect(byCode.ENG.steps[0]).toMatchObject({ endCondition: { conditionTypeKey: 'time' }, endConditionValue: 2400 });
+  expect(byCode.ENG.steps[1]).toMatchObject({ endCondition: { conditionTypeKey: 'distance' }, endConditionValue: 2000 });
+  // AMRAP 16 -> single 960s step summarizing movements
+  expect(byCode.AMRAP.steps[0]).toMatchObject({ endCondition: { conditionTypeKey: 'time' }, endConditionValue: 960 });
+  expect(byCode.AMRAP.steps[0].description).toContain('AMRAP 16');
+  // For Time -> 1000m distance + lap.button stations
+  expect(byCode.FT.steps[0]).toMatchObject({ endCondition: { conditionTypeKey: 'distance' }, endConditionValue: 1000 });
+  expect(byCode.FT.steps[1]).toMatchObject({ endCondition: { conditionTypeKey: 'lap.button' } });
+  // Rounds -> 5 iterations
+  expect(byCode.RND.steps[0]).toMatchObject({ type: 'RepeatGroupDTO', numberOfIterations: 5 });
+});

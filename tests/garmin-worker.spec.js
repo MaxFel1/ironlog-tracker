@@ -687,3 +687,176 @@ test('App E2E: lets user fill missing weights on synced Garmin training (with "�
   await page.locator('#dayDetailBody').getByRole('button', { name: 'Löschen' }).click();
   expect(await readHistory(page)).toHaveLength(0);
 });
+
+test('Worker updates existing Garmin workout in place (PUT with fallback to name lookup/POST) and supports includeCardio=1', async () => {
+  const { handleRequest } = await loadWorkerModule();
+  const env = {
+    IRONLOG_SYNC_TOKEN: 'upd-secret',
+    GARMIN_DI_TOKEN: `${Buffer.from('{"alg":"RS256"}').toString('base64url')}.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url')}.sig`,
+    GARMIN_DOMAIN: 'garmin.com'
+  };
+
+  const calls = [];
+  const mockFetch = async (url, init = {}) => {
+    const u = String(url);
+    const method = init.method || 'GET';
+    calls.push({ method, url: u });
+    if (method === 'PUT' && u.endsWith('/workout-service/workout/11111')) {
+      return new Response('', { status: 404 }); // stale stored ID -> should fall back to name lookup
+    }
+    if (method === 'GET' && u.includes('/workout-service/workouts?start=0&limit=50')) {
+      return new Response(JSON.stringify([{ workoutId: 22222, workoutName: 'Upper A' }]), { status: 200 });
+    }
+    if (method === 'PUT' && u.endsWith('/workout-service/workout/22222')) {
+      const sent = JSON.parse(init.body);
+      expect(sent.workoutId).toBe(22222);
+      return new Response(null, { status: 204 });
+    }
+    if (method === 'GET' && u.includes('/activitylist-service/activities/search/activities')) {
+      expect(u).not.toContain('activityType=fitness_equipment');
+      return new Response(JSON.stringify([{
+        activityId: 88001,
+        activityName: 'Zone 2 Lauf',
+        activityType: { typeKey: 'running' },
+        startTimeLocal: '2026-11-29 08:00:00',
+        startTimeGMT: '2026-11-29 07:00:00',
+        duration: 2400,
+        distance: 7500,
+        calories: 480,
+        averageHR: 138,
+        maxHR: 152
+      }]), { status: 200 });
+    }
+    return new Response('not found', { status: 404 });
+  };
+
+  const pushResp = await handleRequest(new Request('https://worker.example/api/workouts/push', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer upd-secret', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      workout: { workoutName: 'Upper A', workoutSegments: [{ segmentOrder: 1, workoutSteps: [] }] },
+      updateExisting: true,
+      existingWorkoutId: '11111'
+    })
+  }), env, null, mockFetch);
+  expect(pushResp.status).toBe(200);
+  expect(await pushResp.json()).toMatchObject({ ok: true, workoutId: 22222, updated: true });
+
+  const cardioResp = await handleRequest(new Request('https://worker.example/api/activities?includeCardio=1&limit=5', {
+    headers: { Authorization: 'Bearer upd-secret' }
+  }), env, null, mockFetch);
+  expect(cardioResp.status).toBe(200);
+  const cardioData = await cardioResp.json();
+  expect(cardioData.activities).toHaveLength(1);
+  expect(cardioData.activities[0]).toMatchObject({
+    activityId: 88001,
+    isCardio: true,
+    durationSec: 2400,
+    distanceMeters: 7500
+  });
+});
+
+test('App E2E: displays APP_VERSION, supports live reorder + superset grouping, and reconciles active session on Garmin Sync', async ({page}) => {
+  await page.addInitScript(() => localStorage.clear());
+
+  const cors = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type'
+  };
+  const nowLocal = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  const todayLocalStr = `${nowLocal.getFullYear()}-${pad(nowLocal.getMonth() + 1)}-${pad(nowLocal.getDate())}`;
+
+  await page.route('https://rec.example.workers.dev/**', async (route) => {
+    const req = route.request();
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    if (req.url().includes('/api/activities')) {
+      return route.fulfill({
+        status: 200,
+        headers: { ...cors, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ok: true,
+          activities: [{
+            activityId: 333001,
+            activityName: 'Upper A — Push-Fokus',
+            startTimeLocal: `${todayLocalStr} 12:00:00`,
+            startTimeGMT: new Date().toISOString(),
+            durationSec: 2500,
+            calories: 310,
+            avgHR: 138,
+            maxHR: 166,
+            exerciseSets: [
+              // Unmapped generic set from watch -> should reconcile with active custom exercise name!
+              { category: null, exerciseName: null, reps: 10, weightKg: null, durationSec: 30, wktStepIndex: 0 }
+            ]
+          }]
+        })
+      });
+    }
+    return route.fulfill({ status: 404, headers: cors, body: '{}' });
+  });
+
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: /Beispielplan ausprobieren/ }).click();
+
+  // 1. Visible version badge in Header, Today footer, and Settings modal + cleaned upstream defaults
+  const appVer = await page.evaluate(() => window.APP_VERSION);
+  expect(appVer).toMatch(/^v\d+$/);
+  await expect(page.locator('#appVersionTag')).toHaveText(appVer);
+  await expect(page.locator('#ownerLine')).toContainText(appVer);
+  await page.locator('button[onclick="openSettings()"]').first().click();
+  await expect(page.locator('#settingsVersion')).toHaveText(appVer);
+  const cleanupCheck = await page.evaluate(() => ({
+    accessKey: FEEDBACK_CONFIG.accessKey,
+    profileName: state.profile.name
+  }));
+  expect(cleanupCheck.accessKey).toBe('');
+  expect(cleanupCheck.profileName).toBe('');
+  await page.locator('#settingsModal').getByRole('button', { name: 'Fertig' }).click();
+
+  // 2. Start workout, reorder exercise 2 up to position 1, and group exercise 1 & 2 into Superset B
+  await page.getByRole('button', { name: /Training starten/ }).click();
+  const secondCard = page.locator('#exerciseList .exercise').nth(1);
+  const secondName = await secondCard.locator('.exercise-name').textContent();
+  await secondCard.locator('.exercise-header').click();
+  await secondCard.locator('button[aria-label="Übung nach oben"]').click();
+  await expect(page.locator('#exerciseList .exercise').first().locator('.exercise-name')).toContainText(secondName.trim());
+
+  // Swap exercise 1 to custom name + set Superset B, and check off set 1 with 75 kg
+  const firstCard = page.locator('#exerciseList .exercise').first();
+  await firstCard.locator('button', { hasText: 'Tauschen' }).click();
+  await page.locator('#exEditName').fill('Brustpresse Spezial');
+  await page.locator('#exEditGroup').selectOption('B');
+  await page.locator('#exEditConfirmBtn').click();
+
+  await page.locator('#exerciseList .exercise').nth(1).locator('.exercise-header').click();
+  await page.locator('#exerciseList .exercise').nth(1).locator('button', { hasText: 'Tauschen' }).click();
+  await page.locator('#exEditGroup').selectOption('B');
+  await page.locator('#exEditConfirmBtn').click();
+  await expect(page.locator('#exerciseList .exercise.superset').first().locator('.exercise-name').first()).toContainText('Supersatz B');
+
+  // Check off set 1 with 75 kg on the custom exercise so reconciliation backfills it
+  const firstMove = page.locator('#exerciseList .exercise.superset').first().locator('.ss-move').first();
+  await firstMove.locator('.set-row').first().locator('input').nth(0).fill('75');
+  await firstMove.locator('.set-row').first().locator('.set-check').click();
+
+  // 3. Configure worker & trigger Garmin Sync -> reconciles custom exercise name, backfills 75 kg, closes activeWorkout
+  await page.evaluate(() => {
+    state.settings.garminSync = { workerUrl: 'https://rec.example.workers.dev', token: 'rec-tok', scheduleMode: 'tomorrow', updateExisting: true, includeCardio: false, lastPushedWorkouts: {}, lastSync: null };
+    saveState();
+  });
+  await page.getByRole('button', { name: 'Heute' }).click();
+  await page.locator('#todayGarminSyncBtn').click();
+  await expect(page.locator('#toast')).toContainText('Offene Session abgeschlossen');
+
+  const afterSync = await page.evaluate(() => ({
+    activeWorkout: state.activeWorkout,
+    history: state.workoutHistory
+  }));
+  expect(afterSync.activeWorkout).toBeNull();
+  expect(afterSync.history).toHaveLength(1);
+  expect(afterSync.history[0].exercises[0].name).toBe('Brustpresse Spezial');
+  expect(afterSync.history[0].exercises[0].sets[0]).toMatchObject({ w: 75, r: 10 });
+  expect(afterSync.history[0].garmin.reconciledWithActive).toBe(true);
+});

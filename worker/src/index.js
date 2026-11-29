@@ -124,23 +124,29 @@ export async function handleRequest(request, env, _ctx, fetchFn = fetch) {
         }
         scheduleDate = body.scheduleDate;
       }
+      const updateExisting = body.updateExisting === true;
+      const existingWorkoutId = body.existingWorkoutId != null ? String(body.existingWorkoutId).trim() : null;
+      if (existingWorkoutId && !/^\d+$/.test(existingWorkoutId)) {
+        return jsonResponse({ error: 'Feld "existingWorkoutId" muss numerisch sein.' }, 400, request, env);
+      }
       const result = await withGarminAuth(env, fetchFn, token =>
-        pushWorkoutToConnect(env, token, workout, { scheduleDate }, fetchFn)
+        pushWorkoutToConnect(env, token, workout, { scheduleDate, updateExisting, existingWorkoutId }, fetchFn)
       );
-      console.log(JSON.stringify({ message: 'workout pushed', workoutId: result.workoutId, scheduled: result.scheduled }));
+      console.log(JSON.stringify({ message: 'workout pushed', workoutId: result.workoutId, updated: result.updated, scheduled: result.scheduled }));
       return jsonResponse({ ok: true, ...result }, 200, request, env);
     }
 
     if (request.method === 'GET' && path === '/api/activities') {
       const limit = Number(url.searchParams.get('limit')) || 10;
       const startDate = url.searchParams.get('startDate') || null;
+      const includeCardio = url.searchParams.get('includeCardio') === '1' || url.searchParams.get('includeCardio') === 'true';
       if (startDate && !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
         return jsonResponse({ error: 'Parameter "startDate" muss im Format YYYY-MM-DD sein.' }, 400, request, env);
       }
       const activities = await withGarminAuth(env, fetchFn, token =>
-        fetchRecentStrengthActivities(env, token, { limit, startDate }, fetchFn)
+        fetchRecentStrengthActivities(env, token, { limit, startDate, includeCardio }, fetchFn)
       );
-      console.log(JSON.stringify({ message: 'activities fetched', count: activities.length }));
+      console.log(JSON.stringify({ message: 'activities fetched', count: activities.length, includeCardio }));
       return jsonResponse({ ok: true, activities }, 200, request, env);
     }
 

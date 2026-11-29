@@ -8,7 +8,8 @@
     "deploy:dry": "wrangler deploy --dry-run",
     "tail": "wrangler tail",
     "setup": "bash scripts/setup-testrun.sh",
-    "setup:temp": "bash scripts/setup-testrun.sh --temporary"
+    "setup:temp": "bash scripts/setup-testrun.sh --temporary",
+    "setup:kv": "bash scripts/setup-kv.sh"
   },
   "devDependencies": {
     "wrangler": "^4.45.0"

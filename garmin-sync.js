@@ -17,7 +17,16 @@
     const workerUrl = normalizeWorkerUrl(cfg && cfg.workerUrl);
     const token = String((cfg && cfg.token) || '').trim();
     if (!token) throw new Error('Bitte das Sync-Token in den Einstellungen hinterlegen.');
-    return { workerUrl, token, autoScheduleToday: cfg?.autoScheduleToday !== false };
+    const autoScheduleToday = cfg?.autoScheduleToday !== false;
+    const scheduleMode = cfg?.scheduleMode === 'tomorrow' || cfg?.scheduleMode === 'none' || cfg?.scheduleMode === 'today'
+      ? cfg.scheduleMode
+      : (autoScheduleToday ? 'today' : 'none');
+    const updateExisting = cfg?.updateExisting !== false;
+    const includeCardio = cfg?.includeCardio === true;
+    const lastPushedWorkouts = (cfg?.lastPushedWorkouts && typeof cfg.lastPushedWorkouts === 'object')
+      ? cfg.lastPushedWorkouts
+      : {};
+    return { workerUrl, token, autoScheduleToday, scheduleMode, updateExisting, includeCardio, lastPushedWorkouts };
   }
 
   function toPositiveNumber(raw) {
@@ -77,10 +86,21 @@
     return apiRequest(cfg, '/api/health', { method: 'GET' }, fetchFn);
   }
 
-  function localTodayStr() {
+  function localDateStr(offsetDays = 0) {
     const d = new Date();
+    if (offsetDays) d.setDate(d.getDate() + offsetDays);
     const pad = n => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  function localTodayStr() {
+    return localDateStr(0);
+  }
+
+  function resolveScheduleDate(cfg) {
+    if (cfg.scheduleMode === 'tomorrow') return localDateStr(1);
+    if (cfg.scheduleMode === 'none') return null;
+    return localDateStr(0);
   }
 
   async function pushWorkout(cfg, day, history, options = {}, fetchFn) {
@@ -92,11 +112,24 @@
       : 0;
     const scheduleDate = options.scheduleDate !== undefined
       ? options.scheduleDate
-      : (normalizedCfg.autoScheduleToday ? localTodayStr() : null);
+      : resolveScheduleDate(normalizedCfg);
+    const updateExisting = options.updateExisting !== undefined
+      ? Boolean(options.updateExisting)
+      : normalizedCfg.updateExisting;
+    const dayKey = String(day?.code || day?.name || '').trim();
+    const remembered = dayKey ? normalizedCfg.lastPushedWorkouts[dayKey] : null;
+    const existingWorkoutId = options.existingWorkoutId !== undefined
+      ? options.existingWorkoutId
+      : (remembered?.workoutId || null);
 
     const res = await apiRequest(normalizedCfg, '/api/workouts/push', {
       method: 'POST',
-      body: { workout, scheduleDate }
+      body: {
+        workout,
+        scheduleDate,
+        updateExisting,
+        ...(existingWorkoutId ? { existingWorkoutId } : {})
+      }
     }, fetchFn);
 
     return {
@@ -223,7 +256,48 @@
     }
 
     const nonEmpty = exercises.filter(ex => ex.sets.length > 0);
-    if (!nonEmpty.length) return null;
+    if (!nonEmpty.length) {
+      const durationSec = toPositiveInt(act?.durationSec);
+      const distanceMeters = toPositiveNumber(act?.distanceMeters);
+      if (!act?.isCardio || (!durationSec && !distanceMeters)) return null;
+      const cardioSet = {};
+      if (durationSec) cardioSet.time = Math.round((durationSec / 60) * 10) / 10;
+      if (distanceMeters) cardioSet.dist_km = Math.round((distanceMeters / 1000) * 100) / 100;
+      const avgHR = toPositiveInt(act?.avgHR);
+      if (avgHR) cardioSet.hr = avgHR;
+      const actName = String(act.activityName || 'Garmin Cardio').trim();
+      const allDays = orderedPlans.flatMap(p => (p.days || []).map(d => ({ plan: p, day: d })));
+      const inferred = allDays.find(x => x.day.name === actName || x.day.code === actName);
+      const date = extractDateString(act);
+      const parsedTs = act.startTimeGMT
+        ? parseTimestampMs(act.startTimeGMT, true)
+        : parseTimestampMs(act.startTimeLocal, false);
+      return {
+        date,
+        timestamp: Number.isFinite(parsedTs) ? parsedTs : Date.now(),
+        dayCode: inferred?.day.code || '',
+        dayName: actName || inferred?.day.name || 'Garmin Cardio',
+        format: inferred?.day.format || 'standard',
+        exercises: [{
+          id: null,
+          name: actName,
+          type: 'cardio',
+          sets: [cardioSet]
+        }],
+        garmin: {
+          source: 'Garmin Connect Sync',
+          activityId: act.activityId != null ? String(act.activityId) : null,
+          workoutName: actName || null,
+          activityType: act.activityType || 'cardio_training',
+          durationSec,
+          distanceMeters: distanceMeters ? Math.round(distanceMeters) : null,
+          calories: toPositiveInt(act.calories),
+          avgHR,
+          maxHR: toPositiveInt(act.maxHR),
+          totalSets: 1
+        }
+      };
+    }
 
     const allDays = orderedPlans.flatMap(p => (p.days || []).map(d => ({ plan: p, day: d })));
     const actName = String(act.activityName || '').trim();
@@ -284,16 +358,101 @@
     });
   }
 
+  function localDateFromMs(ms) {
+    const d = new Date(ms);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  function reconcileWithActiveWorkout(entry, activeWorkout) {
+    if (!entry || !activeWorkout) return { matched: false, entry };
+    const norm = s => String(s || '').trim().toLocaleLowerCase('de');
+
+    // Recency guard: only reconcile if started on same local date or within 24h
+    const startedMs = Number(activeWorkout.started);
+    const entryMs = parseTimestampMs(entry.timestamp, true);
+    const sameDate = Number.isFinite(startedMs) && entry.date && localDateFromMs(startedMs) === entry.date;
+    const within24h = Number.isFinite(startedMs) && Number.isFinite(entryMs) && Math.abs(entryMs - startedMs) <= 86_400_000;
+    if (Number.isFinite(startedMs) && !sameDate && !within24h) {
+      return { matched: false, entry };
+    }
+
+    const activeExs = Array.isArray(activeWorkout.exercises) ? activeWorkout.exercises : [];
+    const entryExs = Array.isArray(entry.exercises) ? entry.exercises : [];
+
+    const sameDayCode = Boolean(activeWorkout.dayCode && entry.dayCode && norm(activeWorkout.dayCode) === norm(entry.dayCode));
+    const sameDayName = Boolean(activeWorkout.dayName && (
+      norm(activeWorkout.dayName) === norm(entry.dayName) ||
+      norm(activeWorkout.dayName) === norm(entry.garmin?.workoutName)
+    ));
+    const activeNames = new Set(activeExs.map(e => norm(e.name)).filter(Boolean));
+    const overlap = entryExs.filter(e => activeNames.has(norm(e.name))).length;
+    const minOverlap = activeExs.length <= 1 ? 1 : 2;
+
+    if (!sameDayCode && !sameDayName && overlap < minOverlap) {
+      return { matched: false, entry };
+    }
+
+    if (!entry.dayCode && activeWorkout.dayCode) entry.dayCode = activeWorkout.dayCode;
+    if ((!entry.dayName || entry.dayName === 'Garmin Krafttraining') && activeWorkout.dayName) {
+      entry.dayName = activeWorkout.dayName;
+    }
+
+    const usedActiveIdx = new Set();
+    entryExs.forEach((ex, idx) => {
+      let matchIdx = activeExs.findIndex((ae, ai) =>
+        !usedActiveIdx.has(ai) && ((ex.id && ae.id === ex.id) || norm(ae.name) === norm(ex.name))
+      );
+      if (matchIdx < 0 && !ex.id && root.GarminCatalog) {
+        const entryCat = root.GarminCatalog.findByName(ex.name);
+        if (entryCat) {
+          matchIdx = activeExs.findIndex((ae, ai) => {
+            if (usedActiveIdx.has(ai)) return false;
+            const activeCat = root.GarminCatalog.findByName(ae.name);
+            return activeCat && activeCat.name === entryCat.name;
+          });
+        }
+      }
+      if (matchIdx < 0 && !ex.id && idx < activeExs.length && !usedActiveIdx.has(idx)) {
+        matchIdx = idx;
+      }
+      if (matchIdx >= 0) {
+        usedActiveIdx.add(matchIdx);
+        const ae = activeExs[matchIdx];
+        if (!ex.id && ae.name) {
+          ex.id = ae.id || null;
+          ex.name = ae.name;
+        }
+        if (ae.swappedFrom) ex.swappedFrom = ae.swappedFrom;
+        if (ae.addedInSession) ex.addedInSession = true;
+        // Backfill weight only from sets explicitly checked off in the active phone session
+        const activeSets = Array.isArray(ae.sets) ? ae.sets : [];
+        (ex.sets || []).forEach((s, si) => {
+          const as = activeSets[si];
+          if ((s.w === undefined || s.w === null) && as && as.done && toPositiveNumber(as.w) !== null) {
+            s.w = Math.round(toPositiveNumber(as.w) * 100) / 100;
+          }
+        });
+      }
+    });
+
+    if (entry.garmin) entry.garmin.reconciledWithActive = true;
+    return { matched: true, entry };
+  }
+
   async function syncActivities(cfg, history, plans, options = {}, fetchFn) {
     const limit = Math.max(1, Math.min(20, Number(options.limit) || 10));
     const qs = new URLSearchParams({ limit: String(limit) });
     if (options.startDate) qs.set('startDate', options.startDate);
+    if (options.includeCardio || cfg?.includeCardio) qs.set('includeCardio', '1');
 
     const data = await apiRequest(cfg, `/api/activities?${qs.toString()}`, { method: 'GET' }, fetchFn);
     const activities = Array.isArray(data?.activities) ? data.activities : [];
 
     const imported = [];
     let skipped = 0;
+    let reconciledActive = false;
     const seen = [...(history || [])];
 
     for (const act of activities) {
@@ -303,6 +462,10 @@
         skipped++;
         continue;
       }
+      if (options.activeWorkout && !reconciledActive) {
+        const rec = reconcileWithActiveWorkout(entry, options.activeWorkout);
+        if (rec.matched) reconciledActive = true;
+      }
       imported.push(entry);
       seen.push(entry);
     }
@@ -311,7 +474,7 @@
     // am Ende der Historie steht (Progressions- & Gewichts-Vorbelegung).
     imported.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
 
-    return { imported, skipped, totalFetched: activities.length };
+    return { imported, skipped, reconciledActive, totalFetched: activities.length };
   }
 
   root.GarminSync = {
@@ -319,6 +482,7 @@
     checkHealth,
     pushWorkout,
     activityToHistoryEntry,
+    reconcileWithActiveWorkout,
     syncActivities
   };
 })(typeof window !== 'undefined' ? window : globalThis);
