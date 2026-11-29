@@ -3,14 +3,29 @@
    iOS, desktop) and Garmin Connect.
    Routes:
      GET  /api/health
+     POST /api/auth/login   (in-app Garmin login: {email,password} or {mfaSession,mfaCode})
+     POST /api/auth/logout
      POST /api/workouts/push
      GET  /api/activities?limit=10&startDate=YYYY-MM-DD
      GET  /api/activities/:id/fit */
 
-import { canRefreshGarminToken, getGarminAccessToken, invalidateGarminAccessToken, isGarminConfigured, normalizeGarminDomain, verifySecretToken } from './oauth.js';
+import { canRefreshGarminToken, clearGarminLogin, getGarminAccessToken, getStoredGarminLogin, invalidateGarminAccessToken, isGarminConfigured, normalizeGarminDomain, storeGarminLogin, verifySecretToken } from './oauth.js';
 import { fetchActivityFitStream, fetchRecentStrengthActivities, pushWorkoutToConnect } from './garmin-api.js';
+import { completeGarminMfaDirect, loginGarminDirect, probeGarminSso } from './garmin-sso.js';
 
 const MAX_PUSH_BODY_BYTES = 262_144; // 256 KB
+const MFA_PENDING_PREFIX = 'garmin_mfa_pending_v1:';
+const MFA_PENDING_TTL_SEC = 600;
+
+function hasKv(env) {
+  return Boolean(env?.TOKEN_CACHE && typeof env.TOKEN_CACHE.put === 'function');
+}
+
+function randomId() {
+  const bytes = new Uint8Array(18);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+}
 
 function corsHeaders(request, env, extra = {}) {
   const origin = (request.headers.get('Origin') || '').replace(/\/+$/, '');
@@ -58,7 +73,7 @@ async function withGarminAuth(env, fetchFn, fn) {
   try {
     return await fn(accessToken);
   } catch (err) {
-    if (err && err.status === 401 && canRefreshGarminToken(env)) {
+    if (err && err.status === 401 && (canRefreshGarminToken(env) || await getStoredGarminLogin(env))) {
       await invalidateGarminAccessToken(env);
       const freshToken = await getGarminAccessToken(env, fetchFn, { forceRefresh: true });
       return await fn(freshToken);
@@ -88,13 +103,114 @@ export async function handleRequest(request, env, _ctx, fetchFn = fetch) {
 
   try {
     if (request.method === 'GET' && path === '/api/health') {
-      const garminConfigured = isGarminConfigured(env);
-      console.log(JSON.stringify({ message: 'health check', garminConfigured }));
+      const stored = await getStoredGarminLogin(env);
+      const garminConfigured = isGarminConfigured(env) || Boolean(stored);
+      const authSource = stored?.source === 'app-login' ? 'app-login' : (isGarminConfigured(env) ? 'secrets' : (stored ? 'kv' : null));
+      console.log(JSON.stringify({ message: 'health check', garminConfigured, authSource }));
       return jsonResponse({
         ok: true,
         service: 'ironlog-garmin-sync',
         garminConfigured,
+        authSource,
+        connectedAt: stored?.connected_at || null,
+        kvBound: hasKv(env),
         domain: normalizeGarminDomain(env.GARMIN_DOMAIN)
+      }, 200, request, env);
+    }
+
+    if (request.method === 'POST' && path === '/api/auth/login') {
+      if (!hasKv(env)) {
+        return jsonResponse({ error: 'KV-Namespace TOKEN_CACHE ist im Worker nicht gebunden – In-App-Login nicht möglich.' }, 503, request, env);
+      }
+      let body;
+      try {
+        body = await request.json();
+      } catch (_) {
+        return jsonResponse({ error: 'Ungültiger JSON-Body.' }, 400, request, env);
+      }
+      let res;
+      if (body?.mfaSession) {
+        const sessionId = String(body.mfaSession);
+        if (!/^[0-9a-f]{36}$/.test(sessionId)) {
+          return jsonResponse({ error: 'Ungültige 2FA-Sitzung.' }, 400, request, env);
+        }
+        const pendingKey = MFA_PENDING_PREFIX + sessionId;
+        const pending = await env.TOKEN_CACHE.get(pendingKey, { type: 'json' }).catch(() => null);
+        if (!pending) {
+          return jsonResponse({ error: '2FA-Sitzung abgelaufen – bitte erneut anmelden.', code: 'MFA_SESSION_EXPIRED' }, 410, request, env);
+        }
+        res = await completeGarminMfaDirect(env, {
+          mfaCode: body.mfaCode,
+          mfaMethod: pending.mfaMethod || 'email',
+          cookies: pending.cookies || {}
+        }, fetchFn);
+        await env.TOKEN_CACHE.delete(pendingKey).catch(() => {});
+      } else {
+        res = await loginGarminDirect(env, {
+          email: body?.email,
+          password: body?.password,
+          delayMs: body?.delayMs ?? 2500
+        }, fetchFn);
+      }
+
+      if (res.status === 'mfa_required') {
+        const mfaSession = randomId();
+        await env.TOKEN_CACHE.put(MFA_PENDING_PREFIX + mfaSession, JSON.stringify({
+          cookies: res.cookies,
+          mfaMethod: res.mfaMethod
+        }), { expirationTtl: MFA_PENDING_TTL_SEC });
+        console.log(JSON.stringify({ message: 'garmin login mfa_required', mfaMethod: res.mfaMethod }));
+        return jsonResponse({ ok: true, status: 'mfa_required', mfaMethod: res.mfaMethod, mfaSession }, 200, request, env);
+      }
+
+      const entry = await storeGarminLogin(env, res);
+      console.log(JSON.stringify({ message: 'garmin login stored', clientId: entry.client_id }));
+      return jsonResponse({ ok: true, status: 'connected', connectedAt: entry.connected_at }, 200, request, env);
+    }
+
+    if (request.method === 'POST' && path === '/api/auth/logout') {
+      await clearGarminLogin(env);
+      console.log(JSON.stringify({ message: 'garmin login cleared' }));
+      return jsonResponse({ ok: true, status: 'disconnected', garminConfigured: isGarminConfigured(env) }, 200, request, env);
+    }
+
+    if (request.method === 'GET' && path === '/api/auth/probe') {
+      const probe = await probeGarminSso(env, fetchFn);
+      console.log(JSON.stringify({ message: 'sso probe', status: probe.status, blocked: probe.blocked, cookies: probe.cookieCount }));
+      return jsonResponse(probe, 200, request, env);
+    }
+
+    if (request.method === 'POST' && path === '/api/auth/test-login') {
+      let body;
+      try {
+        body = await request.json();
+      } catch (_) {
+        return jsonResponse({ error: 'Ungültiger JSON-Body.' }, 400, request, env);
+      }
+      const res = body?.mfaCode
+        ? await completeGarminMfaDirect(env, {
+            mfaCode: body.mfaCode,
+            mfaMethod: body.mfaMethod || 'email',
+            cookies: body.cookies || {}
+          }, fetchFn)
+        : await loginGarminDirect(env, {
+            email: body?.email,
+            password: body?.password,
+            delayMs: body?.delayMs ?? 2500
+          }, fetchFn);
+
+      if (res.status === 'mfa_required') {
+        console.log(JSON.stringify({ message: 'sso test login mfa_required', mfaMethod: res.mfaMethod }));
+        return jsonResponse({ ok: true, status: 'mfa_required', mfaMethod: res.mfaMethod, cookies: res.cookies }, 200, request, env);
+      }
+      console.log(JSON.stringify({ message: 'sso test login ok', clientId: res.diClientId }));
+      return jsonResponse({
+        ok: true,
+        status: 'authenticated',
+        hasDiToken: Boolean(res.diToken),
+        hasRefreshToken: Boolean(res.diRefreshToken),
+        diClientId: res.diClientId,
+        expiresIn: res.expiresIn
       }, 200, request, env);
     }
 
@@ -166,8 +282,21 @@ export async function handleRequest(request, env, _ctx, fetchFn = fetch) {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const status = Number.isInteger(error?.httpStatus) ? error.httpStatus : 502;
-    console.error(JSON.stringify({ message: 'worker request failed', path, status, upstreamStatus: error?.status ?? null, error: message }));
-    return jsonResponse({ error: message, ...(error?.status ? { upstreamStatus: error.status } : {}) }, status, request, env);
+    console.error(JSON.stringify({
+      message: 'worker request failed',
+      path,
+      status,
+      step: error?.step || null,
+      code: error?.code || null,
+      upstreamStatus: error?.status ?? null,
+      error: message
+    }));
+    return jsonResponse({
+      error: message,
+      ...(error?.step ? { step: error.step } : {}),
+      ...(error?.code ? { code: error.code } : {}),
+      ...(error?.status ? { upstreamStatus: error.status } : {})
+    }, status, request, env);
   }
 }
 

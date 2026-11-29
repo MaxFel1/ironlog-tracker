@@ -1,5 +1,5 @@
 /* IRON.LOG Service Worker – Offline-Cache (© 2026 Markus Felser) */
-const CACHE = 'ironlog-v15';
+const CACHE = 'ironlog-v16';
 const CORE = ['./', './index.html', './manifest.json', './garmin-catalog.js', './garmin.js', './garmin-codec.js', './garmin-ble.js', './garmin-connect.js', './garmin-sync.js'];
 const CACHEABLE_CDN = /^(?:fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net)$/;
 

@@ -19,9 +19,8 @@
     "GARMIN_DOMAIN": "garmin.com",
     // Allowed PWA origins (GitHub Pages + local preview)
     "ALLOWED_ORIGINS": "https://jo3rg.github.io,http://127.0.0.1:4173,http://localhost:4173"
-  }
-  // Optional free-tier KV cache for short-lived Garmin OAuth2 tokens:
-  // "kv_namespaces": [
-  //   { "binding": "TOKEN_CACHE", "id": "<YOUR_KV_NAMESPACE_ID>" }
-  // ]
+  },
+  "kv_namespaces": [
+    { "binding": "TOKEN_CACHE", "id": "262075bd28194524bb9c795a10d10c07" }
+  ]
 }

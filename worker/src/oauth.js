@@ -183,6 +183,53 @@ async function resolveConsumerCredentials(env, fetchFn) {
   return creds;
 }
 
+// Keep the in-app login (rotating DI refresh token) well beyond the access-token lifetime.
+const DI_LOGIN_TTL_SEC = 86400 * 180;
+
+function hasKvStore(env) {
+  return Boolean(env?.TOKEN_CACHE && typeof env.TOKEN_CACHE.get === 'function' && typeof env.TOKEN_CACHE.put === 'function');
+}
+
+/** DI token set saved in KV by the in-app Garmin login (or by a previous refresh). */
+export async function getStoredGarminLogin(env) {
+  if (!hasKvStore(env)) return null;
+  const cached = await env.TOKEN_CACHE.get(KV_DI_KEY, { type: 'json' }).catch(() => null);
+  return cached && cached.refresh_token && cached.client_id ? cached : null;
+}
+
+/** Persist tokens from the in-app Garmin login. Requires the TOKEN_CACHE KV binding. */
+export async function storeGarminLogin(env, { diToken, diRefreshToken, diClientId, expiresIn }) {
+  if (!hasKvStore(env)) {
+    const err = new Error('KV-Namespace TOKEN_CACHE ist nicht gebunden – Garmin-Login kann nicht gespeichert werden.');
+    err.httpStatus = 503;
+    throw err;
+  }
+  if (!diRefreshToken || !diClientId) {
+    const err = new Error('Garmin lieferte keinen Refresh-Token – Login kann nicht dauerhaft gespeichert werden.');
+    err.httpStatus = 502;
+    throw err;
+  }
+  const entry = {
+    access_token: diToken || null,
+    refresh_token: diRefreshToken,
+    client_id: decodeJwtPayload(diToken)?.client_id || diClientId,
+    expires_at: diToken ? jwtExpiresAtMs(diToken, Number(expiresIn) || 3600) : 0,
+    source: 'app-login',
+    connected_at: Date.now()
+  };
+  await env.TOKEN_CACHE.put(KV_DI_KEY, JSON.stringify(entry), { expirationTtl: DI_LOGIN_TTL_SEC });
+  await env.TOKEN_CACHE.delete(KV_OAUTH2_KEY).catch(() => {});
+  return entry;
+}
+
+/** Remove the stored in-app Garmin login (and any cached access tokens). */
+export async function clearGarminLogin(env) {
+  memTokenCache.clear();
+  if (!hasKvStore(env)) return;
+  await env.TOKEN_CACHE.delete(KV_DI_KEY).catch(() => {});
+  await env.TOKEN_CACHE.delete(KV_OAUTH2_KEY).catch(() => {});
+}
+
 export function normalizeGarminDomain(rawDomain) {
   const cleaned = String(rawDomain || 'garmin.com')
     .trim()
@@ -228,7 +275,7 @@ export async function invalidateGarminAccessToken(env) {
   }
   if (env?.TOKEN_CACHE && typeof env.TOKEN_CACHE.delete === 'function') {
     await env.TOKEN_CACHE.delete(KV_OAUTH2_KEY).catch(() => {});
-    if (env.GARMIN_DI_REFRESH_TOKEN && typeof env.TOKEN_CACHE.get === 'function') {
+    if (typeof env.TOKEN_CACHE.get === 'function') {
       const cached = await env.TOKEN_CACHE.get(KV_DI_KEY, { type: 'json' }).catch(() => null);
       if (cached && cached.refresh_token) {
         await env.TOKEN_CACHE.put(KV_DI_KEY, JSON.stringify({ ...cached, access_token: null, expires_at: 0 })).catch(() => {});
@@ -294,7 +341,7 @@ async function getDiAccessToken(env, fetchFn, options) {
   if (!resp.ok) {
     const detail = await resp.text().catch(() => '');
     const hint = resp.status === 401 || resp.status === 400
-      ? ' Bitte Garmin-Login über setup-testrun.sh neu ausführen.'
+      ? ' Bitte in den IRON.LOG-Einstellungen erneut „Mit Garmin verbinden“.'
       : '';
     const err = new Error(`Garmin DI-Token-Refresh fehlgeschlagen (${resp.status}): ${detail.slice(0, 160)}${hint}`);
     err.status = resp.status;
@@ -318,7 +365,7 @@ async function getDiAccessToken(env, fetchFn, options) {
 
   if (hasKv && typeof env.TOKEN_CACHE.put === 'function') {
     // Store longer than access token so rotated refresh_token survives
-    await env.TOKEN_CACHE.put(KV_DI_KEY, JSON.stringify(entry), { expirationTtl: 86400 * 30 }).catch(() => {});
+    await env.TOKEN_CACHE.put(KV_DI_KEY, JSON.stringify(entry), { expirationTtl: DI_LOGIN_TTL_SEC }).catch(() => {});
   } else {
     memTokenCache.set(cacheKey, entry);
   }
@@ -337,11 +384,14 @@ export async function getGarminAccessToken(env, fetchFn = fetch, options = {}) {
   if (env.GARMIN_DI_TOKEN || (env.GARMIN_DI_REFRESH_TOKEN && env.GARMIN_DI_CLIENT_ID)) {
     return getDiAccessToken(env, fetchFn, options);
   }
+  if (await getStoredGarminLogin(env)) {
+    return getDiAccessToken(env, fetchFn, options);
+  }
   if (env.GARMIN_OAUTH2_TOKEN) {
     return env.GARMIN_OAUTH2_TOKEN;
   }
   if (!env.GARMIN_OAUTH1_TOKEN || !env.GARMIN_OAUTH1_SECRET) {
-    const err = new Error('Garmin-Zugangsdaten fehlen im Worker (GARMIN_DI_TOKEN / GARMIN_DI_REFRESH_TOKEN oder GARMIN_OAUTH1_TOKEN).');
+    const err = new Error('Garmin nicht verbunden – bitte in den IRON.LOG-Einstellungen „Mit Garmin verbinden“ (oder Worker-Secrets GARMIN_DI_* setzen).');
     err.httpStatus = 503;
     throw err;
   }

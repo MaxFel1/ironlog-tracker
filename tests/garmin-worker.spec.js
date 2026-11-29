@@ -860,3 +860,237 @@ test('App E2E: displays APP_VERSION, supports live reorder + superset grouping, 
   expect(afterSync.history[0].exercises[0].sets[0]).toMatchObject({ w: 75, r: 10 });
   expect(afterSync.history[0].garmin.reconciledWithActive).toBe(true);
 });
+
+test('Worker Path 1 pure-JS Garmin SSO probe, 3-step login + cookie jar, MFA, and DI ticket exchange', async () => {
+  const { handleRequest } = await loadWorkerModule();
+  const env = {
+    IRONLOG_SYNC_TOKEN: 'sso-probe-secret',
+    GARMIN_DOMAIN: 'garmin.com'
+  };
+
+  const mockFetch = async (url, init = {}) => {
+    const u = String(url);
+    if (u.startsWith('https://sso.garmin.com/mobile/sso/en_US/sign-in')) {
+      const h = new Headers({ 'content-type': 'text/html' });
+      h.append('set-cookie', 'SESSION=sess123; Path=/; HttpOnly');
+      h.append('set-cookie', '__cf_bm=cf456; Path=/');
+      return new Response('<html>sign-in</html>', { status: 200, headers: h });
+    }
+    if (u.startsWith('https://sso.garmin.com/mobile/api/login')) {
+      expect(init.headers.Cookie).toContain('SESSION=sess123');
+      expect(init.headers.Cookie).toContain('__cf_bm=cf456');
+      expect(init.headers.Referer).toContain('/mobile/sso/en_US/sign-in');
+      const body = JSON.parse(init.body);
+      if (body.username === 'mfa@example.com') {
+        return new Response(JSON.stringify({
+          responseStatus: { type: 'MFA_REQUIRED' },
+          customerMfaInfo: { mfaLastMethodUsed: 'email' }
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      return new Response(JSON.stringify({
+        responseStatus: { type: 'SUCCESSFUL' },
+        serviceTicketId: 'ST-999-test'
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (u.startsWith('https://sso.garmin.com/mobile/api/mfa/verifyCode')) {
+      expect(init.headers.Cookie).toContain('SESSION=sess123');
+      return new Response(JSON.stringify({
+        responseStatus: { type: 'SUCCESSFUL' },
+        serviceTicketId: 'ST-mfa-777'
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (u === 'https://diauth.garmin.com/di-oauth2-service/oauth/token') {
+      expect(init.body).toContain('grant_type=https%3A%2F%2Fconnectapi.garmin.com%2Fdi-oauth2-service%2Foauth%2Fgrant%2Fservice_ticket');
+      return new Response(JSON.stringify({
+        access_token: 'di-jwt-live',
+        refresh_token: 'di-refresh-live',
+        expires_in: 3600
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    return new Response('not found', { status: 404 });
+  };
+
+  // 1. Probe (no credentials)
+  const probeResp = await handleRequest(new Request('https://worker.example/api/auth/probe', {
+    headers: { Authorization: 'Bearer sso-probe-secret' }
+  }), env, null, mockFetch);
+  expect(probeResp.status).toBe(200);
+  expect(await probeResp.json()).toMatchObject({ ok: true, status: 200, blocked: false, hasSessionCookie: true, hasCfBm: true });
+
+  // 2. Direct login (3 steps)
+  const loginResp = await handleRequest(new Request('https://worker.example/api/auth/test-login', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer sso-probe-secret', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'user@example.com', password: 'pw', delayMs: 0 })
+  }), env, null, mockFetch);
+  expect(loginResp.status).toBe(200);
+  const loginJson = await loginResp.json();
+  expect(loginJson).toMatchObject({ ok: true, status: 'authenticated', hasDiToken: true, hasRefreshToken: true });
+  expect(loginJson.diToken).toBeUndefined(); // raw tokens never leaked in test response
+
+  // 3. MFA flow
+  const mfaStep1 = await handleRequest(new Request('https://worker.example/api/auth/test-login', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer sso-probe-secret', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'mfa@example.com', password: 'pw', delayMs: 0 })
+  }), env, null, mockFetch);
+  expect(mfaStep1.status).toBe(200);
+  const mfa1 = await mfaStep1.json();
+  expect(mfa1).toMatchObject({ ok: true, status: 'mfa_required', mfaMethod: 'email' });
+
+  const mfaStep2 = await handleRequest(new Request('https://worker.example/api/auth/test-login', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer sso-probe-secret', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mfaCode: '123456', mfaMethod: mfa1.mfaMethod, cookies: mfa1.cookies })
+  }), env, null, mockFetch);
+  expect(mfaStep2.status).toBe(200);
+  expect(await mfaStep2.json()).toMatchObject({ ok: true, status: 'authenticated', hasDiToken: true, hasRefreshToken: true });
+});
+
+test('Worker in-app Garmin login stores DI tokens in KV (with 2FA session), uses & refreshes them for push, and logs out', async () => {
+  const { handleRequest } = await loadWorkerModule();
+  const kvStore = new Map();
+  const kv = {
+    async get(key, opts) {
+      const val = kvStore.get(key);
+      if (val === undefined) return null;
+      return opts?.type === 'json' ? JSON.parse(val) : val;
+    },
+    async put(key, val) { kvStore.set(key, val); },
+    async delete(key) { kvStore.delete(key); }
+  };
+  const env = { IRONLOG_SYNC_TOKEN: 'app-login-secret', GARMIN_DOMAIN: 'garmin.com', TOKEN_CACHE: kv };
+  const auth = { Authorization: 'Bearer app-login-secret', 'Content-Type': 'application/json' };
+
+  let workoutPosts = 0;
+  let refreshCalls = 0;
+  const mockFetch = async (url, init = {}) => {
+    const u = String(url);
+    if (u.startsWith('https://sso.garmin.com/mobile/sso/en_US/sign-in')) {
+      const h = new Headers({ 'content-type': 'text/html' });
+      h.append('set-cookie', 'SESSION=sess-app; Path=/');
+      return new Response('<html></html>', { status: 200, headers: h });
+    }
+    if (u.startsWith('https://sso.garmin.com/mobile/api/login')) {
+      return new Response(JSON.stringify({ responseStatus: { type: 'MFA_REQUIRED' }, customerMfaInfo: { mfaLastMethodUsed: 'email' } }), { status: 200 });
+    }
+    if (u.startsWith('https://sso.garmin.com/mobile/api/mfa/verifyCode')) {
+      expect(init.headers.Cookie).toContain('SESSION=sess-app'); // cookies came from KV, not the client
+      expect(JSON.parse(init.body).mfaVerificationCode).toBe('654321');
+      return new Response(JSON.stringify({ responseStatus: { type: 'SUCCESSFUL' }, serviceTicketId: 'ST-app-1' }), { status: 200 });
+    }
+    if (u === 'https://diauth.garmin.com/di-oauth2-service/oauth/token') {
+      if (String(init.body).includes('grant_type=refresh_token')) {
+        refreshCalls++;
+        expect(init.body).toContain('refresh_token=di-refresh-app');
+        return new Response(JSON.stringify({ access_token: 'di-access-fresh', refresh_token: 'di-refresh-rotated', expires_in: 3600 }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ access_token: 'di-access-app', refresh_token: 'di-refresh-app', expires_in: 3600 }), { status: 200 });
+    }
+    if (u.endsWith('/workout-service/workout')) {
+      workoutPosts++;
+      if (init.headers.Authorization === 'Bearer di-access-app') {
+        return new Response('expired', { status: 401 });
+      }
+      expect(init.headers.Authorization).toBe('Bearer di-access-fresh');
+      return new Response(JSON.stringify({ workoutId: 4242, workoutName: 'A' }), { status: 200 });
+    }
+    return new Response('not found', { status: 404 });
+  };
+
+  // Not connected yet
+  let health = await (await handleRequest(new Request('https://w.example/api/health', { headers: auth }), env, null, mockFetch)).json();
+  expect(health).toMatchObject({ garminConfigured: false, authSource: null, kvBound: true });
+
+  // Login -> 2FA required: only an opaque session id goes back to the client
+  const step1 = await (await handleRequest(new Request('https://w.example/api/auth/login', {
+    method: 'POST', headers: auth, body: JSON.stringify({ email: 'u@example.com', password: 'pw', delayMs: 0 })
+  }), env, null, mockFetch)).json();
+  expect(step1).toMatchObject({ ok: true, status: 'mfa_required', mfaMethod: 'email' });
+  expect(step1.cookies).toBeUndefined();
+  expect(step1.mfaSession).toMatch(/^[0-9a-f]{36}$/);
+
+  const step2Resp = await handleRequest(new Request('https://w.example/api/auth/login', {
+    method: 'POST', headers: auth, body: JSON.stringify({ mfaSession: step1.mfaSession, mfaCode: '654321' })
+  }), env, null, mockFetch);
+  expect(step2Resp.status).toBe(200);
+  const step2 = await step2Resp.json();
+  expect(step2).toMatchObject({ ok: true, status: 'connected' });
+  expect(JSON.stringify(step2)).not.toContain('di-');
+  expect(kvStore.has(`garmin_mfa_pending_v1:${step1.mfaSession}`)).toBe(false);
+
+  // Reusing the consumed 2FA session fails cleanly
+  const reuse = await handleRequest(new Request('https://w.example/api/auth/login', {
+    method: 'POST', headers: auth, body: JSON.stringify({ mfaSession: step1.mfaSession, mfaCode: '654321' })
+  }), env, null, mockFetch);
+  expect(reuse.status).toBe(410);
+
+  health = await (await handleRequest(new Request('https://w.example/api/health', { headers: auth }), env, null, mockFetch)).json();
+  expect(health).toMatchObject({ garminConfigured: true, authSource: 'app-login' });
+
+  // Push uses KV token, gets 401, refreshes via stored refresh token, retries
+  const push = await handleRequest(new Request('https://w.example/api/workouts/push', {
+    method: 'POST', headers: auth,
+    body: JSON.stringify({ workout: { workoutName: 'A', workoutSegments: [{ segmentOrder: 1, workoutSteps: [] }] } })
+  }), env, null, mockFetch);
+  expect(push.status).toBe(200);
+  expect(refreshCalls).toBe(1);
+  expect(workoutPosts).toBe(2);
+  expect(JSON.parse(kvStore.get('garmin_di_token_v1')).refresh_token).toBe('di-refresh-rotated');
+
+  // Logout clears tokens
+  const out = await (await handleRequest(new Request('https://w.example/api/auth/logout', {
+    method: 'POST', headers: auth, body: '{}'
+  }), env, null, mockFetch)).json();
+  expect(out).toMatchObject({ ok: true, status: 'disconnected', garminConfigured: false });
+  expect(kvStore.has('garmin_di_token_v1')).toBe(false);
+});
+
+test('App E2E: connects Garmin account from settings (login + 2FA) without storing credentials, then disconnects', async ({page}) => {
+  await page.addInitScript(() => localStorage.clear());
+  const cors = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type'
+  };
+  const loginBodies = [];
+  await page.route('https://sync.example.workers.dev/**', async (route) => {
+    const req = route.request();
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    const json = (body) => route.fulfill({ status: 200, headers: { ...cors, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (req.url().endsWith('/api/auth/login')) {
+      const body = JSON.parse(req.postData());
+      loginBodies.push(body);
+      if (body.email) return json({ ok: true, status: 'mfa_required', mfaMethod: 'email', mfaSession: 'a'.repeat(36) });
+      return json({ ok: true, status: 'connected', connectedAt: Date.now() });
+    }
+    if (req.url().endsWith('/api/auth/logout')) return json({ ok: true, status: 'disconnected', garminConfigured: false });
+    return route.fulfill({ status: 404, headers: cors, body: '{}' });
+  });
+  page.on('dialog', d => d.accept());
+
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: /Beispielplan ausprobieren/ }).click();
+  await page.locator('button[onclick="openSettings()"]').first().click();
+  await page.fill('#setGarminWorkerUrl', 'https://sync.example.workers.dev');
+  await page.fill('#setGarminWorkerToken', 'my-sync-token');
+  await page.fill('#garminLoginEmail', 'me@example.com');
+  await page.fill('#garminLoginPassword', 'hunter2');
+  await page.click('#garminLoginBtn');
+
+  await expect(page.locator('#garminMfaGroup')).toBeVisible();
+  await expect(page.locator('#garminLoginPassword')).toHaveValue('');
+  await page.fill('#garminMfaCode', '123456');
+  await page.click('#garminLoginBtn');
+  await expect(page.locator('#garminLoginState')).toContainText('Garmin-Konto verbunden');
+  await expect(page.locator('#garminMfaGroup')).toBeHidden();
+
+  expect(loginBodies[0]).toEqual({ email: 'me@example.com', password: 'hunter2' });
+  expect(loginBodies[1]).toEqual({ mfaSession: 'a'.repeat(36), mfaCode: '123456' });
+  const stored = await page.evaluate(() => Object.values(localStorage).join('\n'));
+  expect(stored).not.toContain('hunter2');
+  expect(stored).not.toContain('me@example.com');
+
+  await page.getByRole('button', { name: 'Abmelden' }).click();
+  await expect(page.locator('#garminLoginState')).toContainText('Nicht verbunden');
+});

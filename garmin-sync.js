@@ -86,6 +86,20 @@
     return apiRequest(cfg, '/api/health', { method: 'GET' }, fetchFn);
   }
 
+  // In-app Garmin login: credentials go only to the user's own Worker, which runs
+  // the Garmin SSO and keeps the resulting tokens in KV. Nothing is stored locally.
+  async function loginGarmin(cfg, { email, password } = {}, fetchFn) {
+    return apiRequest(cfg, '/api/auth/login', { method: 'POST', body: { email, password }, timeoutMs: 45000 }, fetchFn);
+  }
+
+  async function completeGarminMfa(cfg, { mfaSession, mfaCode } = {}, fetchFn) {
+    return apiRequest(cfg, '/api/auth/login', { method: 'POST', body: { mfaSession, mfaCode }, timeoutMs: 45000 }, fetchFn);
+  }
+
+  async function logoutGarmin(cfg, fetchFn) {
+    return apiRequest(cfg, '/api/auth/logout', { method: 'POST', body: {} }, fetchFn);
+  }
+
   function localDateStr(offsetDays = 0) {
     const d = new Date();
     if (offsetDays) d.setDate(d.getDate() + offsetDays);
@@ -480,6 +494,9 @@
   root.GarminSync = {
     normalizeWorkerUrl,
     checkHealth,
+    loginGarmin,
+    completeGarminMfa,
+    logoutGarmin,
     pushWorkout,
     activityToHistoryEntry,
     reconcileWithActiveWorkout,

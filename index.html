@@ -1932,6 +1932,32 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     </div>
     <div id="garminSettingsStatus" style="font-size:12.5px; color:var(--text-dim); line-height:1.5; margin-top:8px;"></div>
 
+    <div id="garminLoginBox" style="margin-top:14px; padding:12px; border:1px solid var(--border); border-radius:10px;">
+      <div style="font-size:14px; font-weight:600; margin-bottom:6px;">Garmin-Konto</div>
+      <div id="garminLoginState" style="font-size:12.5px; color:var(--text-dim); line-height:1.5; margin-bottom:10px;">Status unbekannt – „Verbindung testen“ oder anmelden.</div>
+      <form id="garminLoginForm" onsubmit="event.preventDefault(); connectGarminAccount();" autocomplete="on">
+        <div class="input-group">
+          <label>Garmin Connect E-Mail</label>
+          <input type="email" id="garminLoginEmail" autocomplete="username" placeholder="name@example.com">
+        </div>
+        <div class="input-group">
+          <label>Garmin Connect Passwort</label>
+          <input type="password" id="garminLoginPassword" autocomplete="current-password">
+        </div>
+        <div id="garminMfaGroup" class="input-group" style="display:none;">
+          <label>2FA-Code (per E-Mail/App erhalten)</label>
+          <input type="text" id="garminMfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10">
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <button type="submit" id="garminLoginBtn" class="btn btn-small" style="width:100%;">Mit Garmin verbinden</button>
+          <button type="button" class="btn btn-secondary btn-small" onclick="disconnectGarminAccount()" style="width:100%;">Abmelden</button>
+        </div>
+      </form>
+      <div style="font-size:11.5px; color:var(--text-dim); line-height:1.5; margin-top:8px;">
+        E-Mail und Passwort gehen nur an deinen eigenen Worker, werden dort nicht gespeichert und nicht protokolliert. Der Worker behält nur die Garmin-Tokens (KV) und erneuert sie selbst.
+      </div>
+    </div>
+
     <div style="border-top:1px solid var(--border); margin:18px 0;"></div>
     <div style="font-family:'Sora'; font-size:18px; letter-spacing:0.04em; margin-bottom:10px; color:var(--accent);">Anzeige</div>
     <div class="input-group">
@@ -2608,7 +2634,7 @@ const FOOD_DB = [
    STATE & STORAGE
    ================================================================= */
 const STORAGE_KEY = "ironlog_v1";
-const APP_VERSION = "v15";
+const APP_VERSION = "v16";
 window.APP_VERSION = APP_VERSION;
 
 /* --- FEEDBACK-KONFIGURATION ---------------------------------------
@@ -7576,14 +7602,106 @@ async function testGarminSyncConnection() {
   try {
     const res = await GarminSync.checkHealth(state.settings.garminSync);
     const msg = res.garminConfigured
-      ? `✓ Verbunden (${res.domain || 'garmin.com'}) – Garmin-Secrets aktiv.`
-      : '✓ Worker erreichbar, aber Garmin-Secrets (GARMIN_OAUTH1_TOKEN/SECRET) fehlen noch.';
+      ? `✓ Verbunden (${res.domain || 'garmin.com'}) – ${res.authSource === 'app-login' ? 'Garmin-Konto über IRON.LOG angemeldet' : 'Garmin-Secrets aktiv'}.`
+      : '✓ Worker erreichbar – bitte unten mit deinem Garmin-Konto verbinden.';
     if (stEl) stEl.textContent = msg;
+    renderGarminLoginState(res);
     showToast(msg, !res.garminConfigured);
   } catch (err) {
     const msg = err.message || 'Verbindung fehlgeschlagen.';
     if (stEl) stEl.textContent = `Fehler: ${msg}`;
     showToast(msg, true);
+  }
+}
+
+let garminMfaSession = null;
+
+function renderGarminLoginState(health) {
+  const el = document.getElementById('garminLoginState');
+  if (!el || !health) return;
+  if (health.authSource === 'app-login') {
+    const when = health.connectedAt ? new Date(health.connectedAt).toLocaleString('de-DE') : '';
+    el.textContent = `✓ Garmin-Konto verbunden${when ? ` (seit ${when})` : ''}.`;
+  } else if (health.garminConfigured) {
+    el.textContent = '✓ Garmin über Worker-Secrets eingerichtet. Ein Login hier ersetzt diese.';
+  } else if (health.kvBound === false) {
+    el.textContent = '⚠ Im Worker ist kein KV (TOKEN_CACHE) gebunden – In-App-Login nicht möglich.';
+  } else {
+    el.textContent = 'Nicht verbunden.';
+  }
+}
+
+function resetGarminMfaUi() {
+  garminMfaSession = null;
+  const grp = document.getElementById('garminMfaGroup');
+  if (grp) grp.style.display = 'none';
+  const code = document.getElementById('garminMfaCode');
+  if (code) code.value = '';
+  const btn = document.getElementById('garminLoginBtn');
+  if (btn) btn.textContent = 'Mit Garmin verbinden';
+}
+
+async function connectGarminAccount() {
+  saveGarminSyncSettings(false);
+  const gs = state.settings.garminSync || {};
+  if (!gs.workerUrl || !gs.token) {
+    showToast('Bitte zuerst Worker-URL und Sync-Token eintragen.', true);
+    return;
+  }
+  const stEl = document.getElementById('garminLoginState');
+  const btn = document.getElementById('garminLoginBtn');
+  const pwEl = document.getElementById('garminLoginPassword');
+  if (btn) btn.disabled = true;
+  try {
+    let res;
+    if (garminMfaSession) {
+      const mfaCode = String(document.getElementById('garminMfaCode')?.value || '').trim();
+      if (!mfaCode) { showToast('Bitte den 2FA-Code eingeben.', true); return; }
+      if (stEl) stEl.textContent = 'Prüfe 2FA-Code…';
+      res = await GarminSync.completeGarminMfa(gs, { mfaSession: garminMfaSession, mfaCode });
+    } else {
+      const email = String(document.getElementById('garminLoginEmail')?.value || '').trim();
+      const password = String(pwEl?.value || '');
+      if (!email || !password) { showToast('Bitte Garmin E-Mail und Passwort eingeben.', true); return; }
+      if (stEl) stEl.textContent = 'Melde bei Garmin an (dauert einige Sekunden)…';
+      res = await GarminSync.loginGarmin(gs, { email, password });
+    }
+    if (res.status === 'mfa_required') {
+      garminMfaSession = res.mfaSession;
+      if (pwEl) pwEl.value = '';
+      const grp = document.getElementById('garminMfaGroup');
+      if (grp) grp.style.display = '';
+      if (btn) btn.textContent = '2FA-Code bestätigen';
+      if (stEl) stEl.textContent = `Garmin verlangt einen 2FA-Code (${res.mfaMethod || 'E-Mail'}). Gültig für 10 Minuten.`;
+      document.getElementById('garminMfaCode')?.focus();
+      return;
+    }
+    if (pwEl) pwEl.value = '';
+    resetGarminMfaUi();
+    renderGarminLoginState({ authSource: 'app-login', garminConfigured: true, connectedAt: res.connectedAt });
+    showToast('✓ Garmin-Konto verbunden');
+  } catch (err) {
+    const msg = err.message || 'Garmin-Login fehlgeschlagen.';
+    if (/2FA-Sitzung abgelaufen/.test(msg)) resetGarminMfaUi();
+    if (stEl) stEl.textContent = `Fehler: ${msg}`;
+    showToast(msg, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function disconnectGarminAccount() {
+  saveGarminSyncSettings(false);
+  const gs = state.settings.garminSync || {};
+  if (!gs.workerUrl || !gs.token) return;
+  if (!confirm('Garmin-Konto im Worker abmelden? Gespeicherte Garmin-Tokens werden gelöscht.')) return;
+  try {
+    const res = await GarminSync.logoutGarmin(gs);
+    resetGarminMfaUi();
+    renderGarminLoginState({ authSource: null, garminConfigured: !!res.garminConfigured, kvBound: true });
+    showToast('Garmin-Konto abgemeldet');
+  } catch (err) {
+    showToast(err.message || 'Abmelden fehlgeschlagen.', true);
   }
 }
 
