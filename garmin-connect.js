@@ -121,12 +121,14 @@
         }
       }
 
-      steps.push({
+      const repeatGroup = {
         type: 'RepeatGroupDTO', stepOrder: groupOrder, stepType: REPEAT,
         numberOfIterations: maxSets,
         endCondition: { conditionTypeId: 7, conditionTypeKey: 'iterations', displayOrder: 7, displayable: false },
-        endConditionValue: maxSets, skipLastRestStep: !!options.skipLastRestStep, smartRepeat: false, workoutSteps: children
-      });
+        endConditionValue: maxSets, smartRepeat: false, workoutSteps: children
+      };
+      if (options.skipLastRestStep === true) repeatGroup.skipLastRestStep = true;
+      steps.push(repeatGroup);
     }
     return {
       sportType: SPORT,

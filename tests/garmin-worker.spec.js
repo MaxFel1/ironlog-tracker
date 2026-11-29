@@ -53,6 +53,8 @@ test('Cloudflare Worker enforces auth, CORS, OAuth1->OAuth2 exchange, workout pu
     }
     if (String(url).endsWith('/workout-service/workout')) {
       expect(init.headers.Authorization).toBe('Bearer bearer-xyz');
+      const sent = JSON.parse(init.body);
+      expect(sent.workoutSegments[0].workoutSteps[0]?.skipLastRestStep).toBeUndefined();
       return new Response(JSON.stringify({ workoutId: 987654, workoutName: 'Upper A' }), { status: 200 });
     }
     if (String(url).endsWith('/workout-service/schedule/987654')) {
@@ -88,7 +90,7 @@ test('Cloudflare Worker enforces auth, CORS, OAuth1->OAuth2 exchange, workout pu
     method: 'POST',
     headers: { Authorization: 'Bearer super-secret-token-123', 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      workout: { workoutName: 'Upper A', workoutSegments: [{ segmentOrder: 1, workoutSteps: [] }] },
+      workout: { workoutName: 'Upper A', workoutSegments: [{ segmentOrder: 1, workoutSteps: [{ type: 'RepeatGroupDTO', skipLastRestStep: true, workoutSteps: [] }] }] },
       scheduleDate: '2026-11-29'
     })
   }), env, null, mockFetch);

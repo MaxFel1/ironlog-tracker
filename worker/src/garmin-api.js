@@ -86,12 +86,40 @@ export function normalizeSetWeightKg(rawWeight) {
   return Math.round(kg * 100) / 100;
 }
 
+function sanitizeWorkoutSteps(steps) {
+  if (!Array.isArray(steps)) return steps;
+  return steps.map(step => {
+    if (!step || typeof step !== 'object') return step;
+    const copy = { ...step };
+    // Older watches like Forerunner 245 Music reject workouts with skipLastRestStep set
+    delete copy.skipLastRestStep;
+    if (Array.isArray(copy.workoutSteps)) {
+      copy.workoutSteps = sanitizeWorkoutSteps(copy.workoutSteps);
+    }
+    return copy;
+  });
+}
+
+function sanitizeWorkoutPayload(workout) {
+  if (!workout || typeof workout !== 'object') return workout;
+  const copy = { ...workout };
+  if (Array.isArray(copy.workoutSegments)) {
+    copy.workoutSegments = copy.workoutSegments.map(seg =>
+      seg && typeof seg === 'object'
+        ? { ...seg, workoutSteps: sanitizeWorkoutSteps(seg.workoutSteps) }
+        : seg
+    );
+  }
+  return copy;
+}
+
 export async function pushWorkoutToConnect(env, accessToken, workout, options = {}, fetchFn = fetch) {
   const base = apiBase(env);
+  const payload = sanitizeWorkoutPayload(workout);
   const createResp = await fetchWithTimeout(fetchFn, `${base}/workout-service/workout`, {
     method: 'POST',
     headers: authHeaders(env, accessToken, { 'Content-Type': 'application/json' }),
-    body: JSON.stringify(workout)
+    body: JSON.stringify(payload)
   });
 
   if (!createResp.ok) {
