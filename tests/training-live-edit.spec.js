@@ -89,20 +89,8 @@ test('persists a swapped exercise to the plan when checkbox is checked', async (
   expect(planFirstName).toBe('Brust-Maschine');
 });
 
-test('removes exercises and sets, persists after double-swap, and prefills plate calc for swapped exercise', async ({page}) => {
+test('removes exercises and sets, and persists after double-swap', async ({page}) => {
   await openTraining(page);
-
-  // Seed history for Brust-Maschine so plate calc can prefill after swap
-  await page.evaluate(() => {
-    state.workoutHistory.push({
-      date: '2026-11-20',
-      timestamp: Date.parse('2026-11-20T12:00:00Z'),
-      dayCode: 'UA',
-      dayName: 'Upper A — Push-Fokus',
-      exercises: [{ id: 'hist1', name: 'Brust-Maschine', sets: [{ w: 75, r: 10 }] }]
-    });
-    saveState();
-  });
 
   // First swap (session-only): Bankdrücken -> Schrägbankdrücken LH
   const firstCard = page.locator('#exerciseList .exercise').first();
@@ -121,11 +109,7 @@ test('removes exercises and sets, persists after double-swap, and prefills plate
   // Original plan slot must be updated despite double-swap
   expect(await page.evaluate(() => getDay(0).exercises[0].name)).toBe('Brust-Maschine');
 
-  // Plate calculator prefills 75 kg from history for swapped exercise
   const updatedCard = page.locator('#exerciseList .exercise').first();
-  await updatedCard.getByRole('button', { name: /Scheiben/ }).click();
-  await expect(page.locator('#plateTarget')).toHaveValue('75');
-  await page.evaluate(() => closePlateCalc());
 
   // Remove a set (− Satz)
   const initialSets = await updatedCard.locator('.set-row').count();

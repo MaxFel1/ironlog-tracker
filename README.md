@@ -4,7 +4,7 @@
 | --- | --- |
 | **Zweck** | Überblick über Architektur, Funktionsumfang, Build und Tests der IRON.LOG-PWA |
 | **Zielgruppe** | Nutzer, die die App selbst hosten, und Entwickler, die sie erweitern |
-| **Stand** | `v19` (geprüft am 2026-11-29) |
+| **Stand** | `v20` (geprüft am 2026-11-29) |
 
 IRON.LOG ist eine offline-fähige Progressive Web App (PWA) für Krafttraining, Cardio/WOD, Körpergewicht und Ernährung. Alle Trainings- und Ernährungsdaten bleiben lokal im Browser (`localStorage`). Optional ergänzt ein persönlicher Cloudflare Worker (Free Tier) einen direkten Zwei-Wege-Sync mit Garmin Connect, sodass die App auch aus **Firefox auf Android** (ohne Web Bluetooth) mit einer **Garmin Forerunner 245 Music** zusammenarbeitet.
 
@@ -13,7 +13,7 @@ IRON.LOG ist eine offline-fähige Progressive Web App (PWA) für Krafttraining, 
 ```
 ┌──────────────────────────────────────────────┐
 │ IRON.LOG PWA (statisches HTML/JS, offline)   │
-│  index.html + sw.js (v19) + garmin-*.js      │
+│  index.html + sw.js (v20) + garmin-*.js      │
 │  Speicher: localStorage (nur auf dem Gerät)  │
 └───────────────┬──────────────────────────────┘
                 │ HTTPS + Bearer Token
@@ -43,7 +43,7 @@ Warum diese Trennung besteht:
 
 ## Funktionen
 
-- **Sichtbare App-Version:** Die aktive Version (`v19`) steht im Header unter dem Logo, im Footer unter **Heute** und in den **Einstellungen**, damit du nach einem Deploy sofort siehst, ob das Update auf dem Smartphone angekommen ist.
+- **Sichtbare App-Version:** Die aktive Version (`v20`) steht im Header unter dem Logo, im Footer unter **Heute** und in den **Einstellungen**, damit du nach einem Deploy sofort siehst, ob das Update auf dem Smartphone angekommen ist.
 - **Trainings-Tracking:** Pausen-Timer mit Ring-Anzeige, Supersätze, Progressions-Hinweise, Fortschritts-Diagramme und Kalender-Tagesdetails.
 - **Live-Bearbeitung im Training:** Übungen während einer laufenden Einheit tauschen (1-Tipp-Alternative aus dem Plan oder Katalog-Suche), hinzufügen, entfernen, per `↑`/`↓` umsortieren, einer Supersatz-Gruppe (`A`–`D`) zuordnen und Sätze (`+ Satz`/`− Satz`) anpassen. Änderungen gelten auf Wunsch nur für heute oder werden direkt im aktiven Plan gespeichert.
 - **Garmin-Sync (Cloudflare Worker, Free Tier):**

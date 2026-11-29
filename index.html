@@ -1801,29 +1801,6 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
   </div>
 </div>
 
-<!-- SCHEIBEN- & AUFWÄRMRECHNER -->
-<div class="modal-bg" id="plateModal">
-  <div class="modal">
-    <div class="modal-title">Scheibenrechner</div>
-    <div class="input-group">
-      <label>Zielgewicht (kg)</label>
-      <input type="number" id="plateTarget" inputmode="decimal" step="0.5" min="0" oninput="renderPlateCalc()">
-    </div>
-    <div class="input-group">
-      <label>Stange</label>
-      <select id="plateBar" onchange="renderPlateCalc()">
-        <option value="20">Langhantel 20 kg</option>
-        <option value="15">Frauen-/Technikstange 15 kg</option>
-        <option value="10">Curl-/Kurzstange 10 kg</option>
-        <option value="0">Ohne Stange (Maschine/KH)</option>
-      </select>
-    </div>
-    <div id="plateResult" style="margin:6px 0 12px;"></div>
-    <div id="warmupResult" style="margin-bottom:12px;"></div>
-    <button class="btn btn-secondary" onclick="closePlateCalc()">Schließen</button>
-  </div>
-</div>
-
 <!-- SETTINGS MODAL -->
 <div class="modal-bg" id="settingsModal">
   <div class="modal">
@@ -2621,7 +2598,7 @@ const FOOD_DB = [
    STATE & STORAGE
    ================================================================= */
 const STORAGE_KEY = "ironlog_v1";
-const APP_VERSION = "v19";
+const APP_VERSION = "v20";
 window.APP_VERSION = APP_VERSION;
 
 /* --- FEEDBACK-KONFIGURATION ---------------------------------------
@@ -3501,9 +3478,6 @@ function exProgressionHint(ex, lastEx) {
 }
 
 function exActionsHtml(ex, note, exIdx = -1, totalEx = 0) {
-  const plateBtn = exMetrics(ex).includes('weight')
-    ? `<button class="btn-small btn-ghost" onclick="openPlateCalc('${ex.id}')"><svg class="ic"><use href="#ic-target"/></svg> Scheiben</button>`
-    : '';
   const altHtml = ex.alt
     ? `<button class="alt-chip" onclick="openExerciseModal('swap','${ex.id}',${escHtml(JSON.stringify(ex.alt))})">Alt: ${escHtml(ex.alt)}</button>`
     : '';
@@ -3515,7 +3489,6 @@ function exActionsHtml(ex, note, exIdx = -1, totalEx = 0) {
           <button class="btn-small btn-ghost" onclick="openExerciseModal('swap','${ex.id}')"><svg class="ic"><use href="#ic-edit"/></svg> Tauschen</button>
           ${reorderHtml}
           <button class="btn-small btn-ghost" onclick="openNotesModal('${ex.id}')"><svg class="ic"><use href="#ic-note"/></svg> ${note ? 'Notiz bearbeiten' : 'Notiz'}</button>
-          ${plateBtn}
           <a class="btn-small btn-ghost" href="${ytSearchUrl(ex.name)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none; display:inline-flex; align-items:center; gap:5px;"><span style="color:#ff3b30;"><svg class="ic"><use href="#ic-play"/></svg></span> Technik</a>
           ${altHtml}
         </div>`;
@@ -4730,59 +4703,6 @@ function captureWodResult(day) {
 
 /* ----- NOTIZEN ----- */
 let pendingNoteExId = null;
-/* ----- Scheiben- & Aufwärmrechner ----- */
-const PLATES = [25, 20, 15, 10, 5, 2.5, 1.25]; // kg, Standard-Studio-Satz
-function calcPlates(target, bar) {
-  if (target <= bar) return { perSide: [], achieved: bar, rest: 0 };
-  let side = (target - bar) / 2, used = [], sum = 0;
-  for (const p of PLATES) {
-    while (side - (sum + p) > -0.001 && sum + p <= side + 0.001) { used.push(p); sum += p; }
-  }
-  return { perSide: used, achieved: bar + sum * 2, rest: +(target - (bar + sum * 2)).toFixed(2) };
-}
-function openPlateCalc(exId) {
-  // Vorbefüllung: eingetragenes Gewicht des ersten Satzes, sonst letzter Wert aus der Historie
-  let pre = '';
-  const dayIdx = state.activeWorkout ? state.activeWorkout.dayIdx : state.currentDayIdx;
-  const day = getDay(dayIdx);
-  const ex = getSessionExercises(dayIdx).find(e => e.id === exId) || getExerciseDef(exId);
-  if (ex && Array.isArray(ex.sets)) {
-    const s0 = ex.sets.find(s => s.w !== '' && s.w != null);
-    if (s0) pre = s0.w;
-  }
-  if (pre === '' && ex) {
-    const { lastEx } = exSetsState(ex, day);
-    if (lastEx && lastEx.sets && lastEx.sets.length) pre = lastEx.sets[0].w ?? '';
-  }
-  document.getElementById('plateTarget').value = pre;
-  document.getElementById('plateModal').classList.add('open');
-  renderPlateCalc();
-}
-function closePlateCalc() { document.getElementById('plateModal').classList.remove('open'); }
-function renderPlateCalc() {
-  const t = parseFloat(document.getElementById('plateTarget').value) || 0;
-  const bar = parseFloat(document.getElementById('plateBar').value) || 0;
-  const res = document.getElementById('plateResult');
-  const wu = document.getElementById('warmupResult');
-  if (t <= 0) { res.innerHTML = ''; wu.innerHTML = ''; return; }
-  const c = calcPlates(t, bar);
-  const chips = c.perSide.length
-    ? c.perSide.map(p => `<span style="display:inline-block; background:var(--bg-inset); border:1px solid var(--border); border-radius:8px; padding:4px 9px; margin:2px; font-family:'JetBrains Mono'; font-size:14px;">${p}</span>`).join('')
-    : '<span style="color:var(--text-dim);">keine Scheiben nötig</span>';
-  res.innerHTML =
-    `<div style="font-size:13px; color:var(--text-dim); margin-bottom:5px;">Pro Seite:</div>${chips}`
-    + (Math.abs(c.rest) > 0.01
-       ? `<div style="font-size:13px; color:var(--warning, #e8b34b); margin-top:7px;"><svg class="ic"><use href="#ic-warning"/></svg> ${t} kg nicht exakt stapelbar – nächstmöglich: <b>${c.achieved} kg</b></div>`
-       : `<div style="font-size:13px; color:var(--success); margin-top:7px;">= ${c.achieved} kg gesamt</div>`);
-  // Aufwärmrampe (klassisch 40/60/80 % des Arbeitsgewichts, auf 2,5 kg gerundet, min. Stange)
-  const rnd = v => Math.max(bar, Math.round(v / 2.5) * 2.5);
-  wu.innerHTML =
-    `<div style="font-size:13px; color:var(--text-dim); margin-bottom:5px;">Aufwärm-Vorschlag:</div>
-     <div style="font-family:'JetBrains Mono'; font-size:14px; line-height:1.9;">
-       ${rnd(t*0.4)} kg × 10 &nbsp;·&nbsp; ${rnd(t*0.6)} kg × 5 &nbsp;·&nbsp; ${rnd(t*0.8)} kg × 3
-     </div>`;
-}
-
 function openNotesModal(exId) {
   pendingNoteExId = exId;
   document.getElementById('noteTitle').textContent = getExerciseName(exId, 'Notiz');
