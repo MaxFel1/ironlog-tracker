@@ -92,3 +92,32 @@ test('builds Garmin Connect workouts for Cardio and WOD formats (ENG, EMOM, AMRA
   // Rounds -> 5 iterations
   expect(byCode.RND.steps[0]).toMatchObject({ type: 'RepeatGroupDTO', numberOfIterations: 5 });
 });
+
+test('maps gym machine names (Lat Machine, Total Abdominal Machine, fuzzy variants) to valid Garmin categories & names', async ({page}) => {
+  await openApp(page);
+  const mapped = await page.evaluate(() => {
+    const day = {
+      code: 'GYM',
+      name: 'Gym Machines',
+      exercises: [
+        { name: 'Lat Machine', sets: 3, reps: '10', rest: 90 },
+        { name: 'Total Abdominal Machine', sets: 3, reps: '15', rest: 60 },
+        { name: 'Technogym Low Row (Sitz 4)', sets: 3, reps: '10', rest: 90 },
+        { name: 'Chest Press Maschine', sets: 3, reps: '10', rest: 90 }
+      ]
+    };
+    const payload = GarminConnectAdapter.buildWorkout(day, [], { allowFallback: true });
+    return payload.workoutSegments[0].workoutSteps.map(g => ({
+      category: g.workoutSteps[0].category,
+      exerciseName: g.workoutSteps[0].exerciseName,
+      description: g.workoutSteps[0].description
+    }));
+  });
+
+  expect(mapped).toEqual([
+    expect.objectContaining({ category: 'PULL_UP', exerciseName: 'WIDE_GRIP_LAT_PULLDOWN' }),
+    expect.objectContaining({ category: 'CRUNCH', exerciseName: 'CABLE_CRUNCH' }),
+    expect.objectContaining({ category: 'ROW', exerciseName: 'SEATED_CABLE_ROW' }),
+    expect.objectContaining({ category: 'BENCH_PRESS', exerciseName: 'SMITH_MACHINE_BENCH_PRESS' })
+  ]);
+});

@@ -221,9 +221,10 @@
     const n = Number(value);
     return Number.isFinite(n) ? n : fallback;
   }
-  function lookupConnectExercise(name) {
+  function lookupConnectExercise(name, allowFuzzy = false) {
     if (root.GarminCatalog) {
-      const hit = root.GarminCatalog.findByName(name);
+      const hit = root.GarminCatalog.findByName(name) ||
+        (allowFuzzy && typeof root.GarminCatalog.findByNameFuzzy === 'function' ? root.GarminCatalog.findByNameFuzzy(name) : null);
       if (hit && hit.connect) return hit.connect;
     }
     return FALLBACK_CATALOG[normalizeName(name)] || null;
@@ -256,7 +257,7 @@
 
       for (const ex of unit.items) {
         const name = String(ex.name || ex.id || '').trim();
-        const mapped = lookupConnectExercise(name);
+        const mapped = lookupConnectExercise(name, allowFallback);
         if (!mapped && !allowFallback) {
           throw new Error(`Keine Garmin-Connect-Übung für „${name}“ hinterlegt. Diesen Tag bitte im Connect-Workout-Builder anlegen.`);
         }
