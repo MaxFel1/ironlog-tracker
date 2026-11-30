@@ -1190,7 +1190,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     </svg>
     <div class="brand-text">
       <div class="logo">IRON<span class="plate" aria-hidden="true"></span>LOG</div>
-      <div class="logo-tag">Plan · Train · Track · <span id="appVersionTag">v15</span></div>
+      <div class="logo-tag">Plan · Train · Track · <span id="appVersionTag">v21</span></div>
     </div>
   </div>
   <div style="display:flex; align-items:center; gap:14px;">
@@ -2009,7 +2009,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     <div style="height:16px"></div>
     <div style="border-top:1px solid var(--border); padding-top:14px; font-family:'JetBrains Mono',monospace; font-size:13px; color:var(--text-dim);">
       Besitzer: <span id="settingsOwner" style="color:var(--text);">—</span><br>
-      IRON.LOG <span id="settingsVersion" style="color:var(--accent);">v15</span> — Hypertrophy Tracker
+      IRON.LOG <span id="settingsVersion" style="color:var(--accent);">v21</span> — Hypertrophy Tracker
     </div>
     <div style="height:16px"></div>
     <button class="btn" onclick="closeSettings()">Fertig</button>
@@ -2598,7 +2598,7 @@ const FOOD_DB = [
    STATE & STORAGE
    ================================================================= */
 const STORAGE_KEY = "ironlog_v1";
-const APP_VERSION = "v20";
+const APP_VERSION = "v21";
 window.APP_VERSION = APP_VERSION;
 
 /* --- FEEDBACK-KONFIGURATION ---------------------------------------
@@ -6291,27 +6291,34 @@ let onlineLoading = false;
 let onlineQuery = '';
 let onlineError = false;
 let foodSearchTimer = null;
+let foodSearchAbort = null;
 
 function onFoodSearchInput() {
   renderFoodList(); // lokale Treffer sofort
   const q = document.getElementById('foodSearch').value.trim();
   clearTimeout(foodSearchTimer);
+  if (foodSearchAbort) { foodSearchAbort.abort(); foodSearchAbort = null; }
   onlineError = false;
   if (q.length < 3) { onlineLoading = false; onlineQuery = ''; onlineResultsCurrent = []; renderFoodList(); return; }
   if (onlineCache[q]) { onlineResultsCurrent = onlineCache[q]; onlineLoading = false; onlineQuery = q; renderFoodList(); return; }
   onlineLoading = true; onlineQuery = q; onlineResultsCurrent = [];
   renderFoodList(); // Spinner zeigen
   foodSearchTimer = setTimeout(async () => {
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    foodSearchAbort = controller;
     try {
-      const results = await searchFoodOnline(q);
+      const results = await searchFoodOnline(q, controller ? controller.signal : undefined);
       onlineCache[q] = results;
       if (document.getElementById('foodSearch').value.trim() === q) {
         onlineResultsCurrent = results; onlineLoading = false; onlineQuery = q; renderFoodList();
       }
     } catch (e) {
+      if (e && e.name === 'AbortError') return;
       if (document.getElementById('foodSearch').value.trim() === q) {
         onlineResultsCurrent = []; onlineLoading = false; onlineError = true; onlineQuery = q; renderFoodList();
       }
+    } finally {
+      if (foodSearchAbort === controller) foodSearchAbort = null;
     }
   }, 450);
 }
@@ -6628,17 +6635,32 @@ async function onScanSuccess(decodedText) {
 // OFF-Produkt (Barcode- oder Suchergebnis) → einheitliches Food-Objekt (pro 100 g)
 function offProductToFood(p, code) {
   const n = p.nutriments || {};
-  let kcal = n['energy-kcal_100g'];
-  if (kcal == null && n['energy_100g'] != null) kcal = n['energy_100g'] / 4.184;
-  const pp = +((n.proteins_100g || 0));
-  const ff = +((n.fat_100g || 0));
-  const cc = +((n.carbohydrates_100g || 0));
+  const toNum = v => {
+    if (v === null || v === undefined || v === '') return null;
+    const num = Number(v);
+    return Number.isFinite(num) ? num : null;
+  };
+  let kcal = toNum(n['energy-kcal_100g']);
+  if (kcal == null) kcal = toNum(n['energy-kcal']);
+  if (kcal == null) {
+    const kj = toNum(n['energy-kj_100g']) ?? toNum(n['energy_100g']);
+    if (kj != null) kcal = kj / 4.184;
+  }
+  const pp = toNum(n.proteins_100g) || 0;
+  const ff = toNum(n.fat_100g) || 0;
+  const cc = toNum(n.carbohydrates_100g) || 0;
   let kcalDerived = false;
   if ((kcal == null || kcal <= 0) && (pp > 0 || ff > 0 || cc > 0)) {
     kcal = 4 * pp + 9 * ff + 4 * cc;
     kcalDerived = true;
   }
-  const brand = p.brands ? ' (' + p.brands.split(',')[0].trim() + ')' : '';
+  let rawBrand = '';
+  if (Array.isArray(p.brands)) {
+    rawBrand = String(p.brands[0] || '').replace(/^[a-z]{2}:/i, '').trim();
+  } else if (typeof p.brands === 'string') {
+    rawBrand = p.brands.split(',')[0].trim();
+  }
+  const brand = rawBrand ? ' (' + rawBrand + ')' : '';
   const name = (p.product_name_de || p.product_name || ('Produkt ' + (code || ''))) + brand;
   let serving = null;
   if (p.serving_quantity != null && !isNaN(parseFloat(p.serving_quantity))) {
@@ -6661,44 +6683,115 @@ function offProductToFood(p, code) {
   return food;
 }
 
-async function lookupBarcode(ean) {
-  const url = `https://world.openfoodfacts.org/api/v2/product/${ean}.json?fields=product_name,product_name_de,brands,nutriments,image_small_url,image_front_small_url,serving_size,serving_quantity`;
-  const res = await fetch(url);
+const offProductCache = {};
+const OFF_PRODUCT_FIELDS = 'code,product_name,product_name_de,brands,nutriments,image_small_url,image_front_small_url,serving_size,serving_quantity';
+
+async function fetchOffProductRaw(ean, signal) {
+  const key = String(ean || '').trim();
+  if (!key) return null;
+  if (Object.prototype.hasOwnProperty.call(offProductCache, key)) return offProductCache[key];
+  const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(key)}.json?fields=${OFF_PRODUCT_FIELDS}`;
+  const res = await fetch(url, signal ? { signal } : undefined);
   if (!res.ok) return null;
   const data = await res.json();
-  if (data.status !== 1 || !data.product) return null;
-  return offProductToFood(data.product, ean);
+  const product = (data && data.status === 1 && data.product) ? data.product : null;
+  offProductCache[key] = product;
+  return product;
 }
 
-// Volltext-Namenssuche über Open Food Facts — zwei Quellen mit Fallback (eine API allein ist unzuverlässig)
-async function offSearchLegacy(q) {
-  const fields = 'code,product_name,product_name_de,brands,nutriments,image_small_url,image_front_small_url,serving_size,serving_quantity';
-  const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=20&fields=${fields}`;
-  const res = await fetch(url);
-  if (!res.ok) return { ok: false, products: [] };
-  const data = await res.json();
-  return { ok: true, products: data.products || [] };
+async function lookupBarcode(ean) {
+  const product = await fetchOffProductRaw(ean);
+  if (!product) return null;
+  return offProductToFood(product, ean);
 }
-async function offSearchSAL(q) {
-  const url = `https://search.openfoodfacts.org/search?q=${encodeURIComponent(q)}&page_size=20&fields=code,product_name,product_name_de,brands,nutriments,image_url,image_small_url,serving_size,serving_quantity`;
-  const res = await fetch(url);
+
+// Volltext-Namenssuche über Open Food Facts:
+// Primär Search-a-licious (search.openfoodfacts.org) + parallele Nährwert-Hydrierung über /api/v2/product/,
+// weil SAL selbst keine nutriments indiziert und cgi/search.pl oft 503 liefert.
+async function offSearchSAL(q, signal) {
+  const fields = 'code,product_name,product_name_de,brands,image_url,image_small_url,image_front_small_url,states';
+  const url = `https://search.openfoodfacts.org/search?q=${encodeURIComponent(q)}&page_size=20&fields=${fields}`;
+  const res = await fetch(url, signal ? { signal } : undefined);
   if (!res.ok) return { ok: false, products: [] };
   const data = await res.json();
   return { ok: true, products: data.hits || data.products || [] };
 }
-async function searchFoodOnline(q) {
+async function offSearchLegacy(q, signal) {
+  const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=20&fields=${OFF_PRODUCT_FIELDS}`;
+  const res = await fetch(url, signal ? { signal } : undefined);
+  if (!res.ok) return { ok: false, products: [] };
+  const data = await res.json();
+  return { ok: true, products: data.products || [] };
+}
+async function hydrateOffHits(hits, seenBarcodes, signal) {
+  const deduped = [];
+  const localSeen = new Set(seenBarcodes);
+  for (const h of hits) {
+    const code = String(h && h.code || '').trim();
+    if (!code || localSeen.has(code)) continue;
+    localSeen.add(code);
+    deduped.push(h);
+  }
+  // Treffer mit vollständigen Nährwerten zuerst laden
+  deduped.sort((a, b) => {
+    const aHas = Array.isArray(a.states) && a.states.includes('en:nutrition-facts-completed') ? 1 : 0;
+    const bHas = Array.isArray(b.states) && b.states.includes('en:nutrition-facts-completed') ? 1 : 0;
+    return bHas - aHas;
+  });
+  const candidates = deduped.slice(0, 12);
+  const hydrated = new Array(candidates.length).fill(null);
+  let cursor = 0;
+  const concurrency = Math.min(6, candidates.length);
+  await Promise.all(Array.from({ length: concurrency }, async () => {
+    while (cursor < candidates.length) {
+      if (signal && signal.aborted) return;
+      const idx = cursor++;
+      const hit = candidates[idx];
+      if (hit.nutriments && Object.keys(hit.nutriments).length > 0) {
+        hydrated[idx] = hit;
+        continue;
+      }
+      try {
+        const detail = await fetchOffProductRaw(hit.code, signal);
+        hydrated[idx] = detail ? { ...hit, ...detail, code: hit.code } : hit;
+      } catch (e) {
+        if (e && e.name === 'AbortError') throw e;
+        hydrated[idx] = hit;
+      }
+    }
+  }));
+  return hydrated.filter(Boolean);
+}
+async function searchFoodOnline(q, signal) {
   let products = [], anyOk = false;
-  try { const r = await offSearchLegacy(q); if (r.ok) { anyOk = true; products = r.products; } } catch (e) {}
-  if (!products.length) {
-    try { const r = await offSearchSAL(q); if (r.ok) { anyOk = true; if (r.products.length) products = r.products; } } catch (e) {}
+  const seen = new Set(state.customFoods.map(f => f.barcode).filter(Boolean));
+  try {
+    const r = await offSearchSAL(q, signal);
+    if (r.ok) {
+      anyOk = true;
+      if (r.products.length) {
+        products = await hydrateOffHits(r.products, seen, signal);
+      }
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw e;
+  }
+  if (!anyOk) {
+    try {
+      const r = await offSearchLegacy(q, signal);
+      if (r.ok) { anyOk = true; products = r.products; }
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw e;
+    }
   }
   if (!anyOk) throw new Error('search unavailable'); // beide Quellen nicht erreichbar → Fehleranzeige
-  const seen = new Set(state.customFoods.map(f => f.barcode).filter(Boolean));
   const out = [];
   for (const p of products) {
-    const food = offProductToFood(p, p.code);
+    let food;
+    try { food = offProductToFood(p, p.code); } catch (_) { continue; }
     if (!food.name || food.kcal <= 0) continue;          // nur brauchbare Treffer
     if (food.barcode && seen.has(food.barcode)) continue; // schon lokal vorhanden
+    seen.add(food.barcode);
     out.push(food);
     if (out.length >= 15) break;
   }
