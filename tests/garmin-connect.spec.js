@@ -101,6 +101,7 @@ test('maps gym machine names (Lat Machine, Total Abdominal Machine, fuzzy varian
       name: 'Gym Machines',
       exercises: [
         { name: 'Lat Machine', sets: 3, reps: '10', rest: 90 },
+        { name: 'Latziehen', sets: 3, reps: '10', rest: 90 },
         { name: 'Total Abdominal Machine', sets: 3, reps: '15', rest: 60 },
         { name: 'Technogym Low Row (Sitz 4)', sets: 3, reps: '10', rest: 90 },
         { name: 'Chest Press Maschine', sets: 3, reps: '10', rest: 90 }
@@ -115,6 +116,7 @@ test('maps gym machine names (Lat Machine, Total Abdominal Machine, fuzzy varian
   });
 
   expect(mapped).toEqual([
+    expect.objectContaining({ category: 'PULL_UP', exerciseName: 'WIDE_GRIP_LAT_PULLDOWN' }),
     expect.objectContaining({ category: 'PULL_UP', exerciseName: 'WIDE_GRIP_LAT_PULLDOWN' }),
     expect.objectContaining({ category: 'CRUNCH', exerciseName: 'CABLE_CRUNCH' }),
     expect.objectContaining({ category: 'ROW', exerciseName: 'SEATED_CABLE_ROW' }),
