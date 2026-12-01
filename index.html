@@ -1190,7 +1190,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     </svg>
     <div class="brand-text">
       <div class="logo">IRON<span class="plate" aria-hidden="true"></span>LOG</div>
-      <div class="logo-tag">Plan · Train · Track · <span id="appVersionTag">v24</span></div>
+      <div class="logo-tag">Plan · Train · Track · <span id="appVersionTag">v25</span></div>
     </div>
   </div>
   <div style="display:flex; align-items:center; gap:14px;">
@@ -2009,7 +2009,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     <div style="height:16px"></div>
     <div style="border-top:1px solid var(--border); padding-top:14px; font-family:'JetBrains Mono',monospace; font-size:13px; color:var(--text-dim);">
       Besitzer: <span id="settingsOwner" style="color:var(--text);">—</span><br>
-      IRON.LOG <span id="settingsVersion" style="color:var(--accent);">v24</span> — Hypertrophy Tracker<br>
+      IRON.LOG <span id="settingsVersion" style="color:var(--accent);">v25</span> — Hypertrophy Tracker<br>
       <span style="font-size:11px; color:var(--text-faint);">Nährwerte: BLS 4.0 (Max Rubner-Institut, CC BY 4.0) &amp; Open Food Facts</span>
     </div>
     <div style="height:16px"></div>
@@ -2599,7 +2599,7 @@ const FOOD_DB = [
    STATE & STORAGE
    ================================================================= */
 const STORAGE_KEY = "ironlog_v1";
-const APP_VERSION = "v24";
+const APP_VERSION = "v25";
 window.APP_VERSION = APP_VERSION;
 
 /* --- FEEDBACK-KONFIGURATION ---------------------------------------
@@ -6258,24 +6258,31 @@ function searchBlsFoods(rawQuery, existingNames, limit = 15) {
   if (!blsFoods || !blsFoods.length) return [];
   const qNorm = normalizeFoodQuery(rawQuery);
   if (qNorm.length < 2) return [];
-  const tokens = qNorm.split(' ').filter(Boolean);
-  if (!tokens.length) return [];
+  const altNorm = qNorm.replace(/\b(?:spaghetti|nudeln|pasta|penne|fusilli|makkaroni|tagliatelle)\b/g, 'teigwaren');
+  const queryVariants = altNorm !== qNorm ? [qNorm, altNorm] : [qNorm];
   const scored = [];
   for (let i = 0; i < blsFoods.length; i++) {
     const it = blsFoods[i];
-    let ok = true;
-    for (let t = 0; t < tokens.length; t++) {
-      if (!it.norm.includes(tokens[t])) { ok = false; break; }
-    }
-    if (!ok) continue;
     if (existingNames && existingNames.has(it.name.toLowerCase())) continue;
-    let score = 0;
-    if (it.norm === qNorm) score += 120;
-    else if (it.norm.startsWith(qNorm)) score += 50;
-    else if (it.norm.startsWith(tokens[0])) score += 25;
-    if (/\b(?:roh|frisch|natur|ungekocht)\b/.test(it.norm)) score += 8;
-    score -= it.name.length * 0.2;
-    scored.push({ it, score });
+    let bestScore = -Infinity;
+    for (let v = 0; v < queryVariants.length; v++) {
+      const qv = queryVariants[v];
+      const tokens = qv.split(' ').filter(Boolean);
+      if (!tokens.length) continue;
+      let ok = true;
+      for (let t = 0; t < tokens.length; t++) {
+        if (!it.norm.includes(tokens[t])) { ok = false; break; }
+      }
+      if (!ok) continue;
+      let score = v === 0 ? 0 : -5;
+      if (it.norm === qv) score += 120;
+      else if (it.norm.startsWith(qv)) score += 50;
+      else if (it.norm.startsWith(tokens[0])) score += 25;
+      if (/\b(?:roh|frisch|natur|ungekocht)\b/.test(it.norm)) score += 8;
+      score -= it.name.length * 0.2;
+      if (score > bestScore) bestScore = score;
+    }
+    if (bestScore > -Infinity) scored.push({ it, score: bestScore });
   }
   scored.sort((a, b) => b.score - a.score);
   return scored.slice(0, limit).map(x => ({
@@ -6800,12 +6807,12 @@ async function lookupBarcode(ean) {
 }
 
 // Volltext-Namenssuche über Open Food Facts:
-// Primär Search-a-licious (search.openfoodfacts.org, DE zuerst mit globalem Fallback)
-// + parallele Nährwert-Hydrierung über /api/v2/product/, da SAL keine nutriments indiziert.
+// Primär Search-a-licious (search.openfoodfacts.org, langs=de + beliebteste DE-Treffer zuerst,
+// globaler Fallback) + parallele Nährwert-Hydrierung über /api/v2/product/, da SAL keine nutriments indiziert.
 async function offSearchSAL(q, signal) {
   const fields = 'code,product_name,product_name_de,brands,image_url,image_small_url,image_front_small_url,states';
   const fetchSal = async (queryText) => {
-    const url = `https://search.openfoodfacts.org/search?q=${encodeURIComponent(queryText)}&page_size=20&fields=${fields}`;
+    const url = `https://search.openfoodfacts.org/search?q=${encodeURIComponent(queryText)}&langs=de&sort_by=-unique_scans_n&page_size=20&fields=${fields}`;
     const res = await fetch(url, signal ? { signal } : undefined);
     if (!res.ok) return { ok: false, products: [] };
     const data = await res.json();

@@ -13,7 +13,10 @@ test('Food search combines offline BLS 4.0 ingredients with Germany-first OpenFo
   });
 
   await page.route('https://search.openfoodfacts.org/search**', async (route) => {
-    const qParam = new URL(route.request().url()).searchParams.get('q') || '';
+    const u = new URL(route.request().url());
+    expect(u.searchParams.get('langs')).toBe('de');
+    expect(u.searchParams.get('sort_by')).toBe('-unique_scans_n');
+    const qParam = u.searchParams.get('q') || '';
     salQueries.push(qParam);
     // Return 3 hits for the Germany-filtered query so global fallback is not needed
     await route.fulfill({
@@ -108,11 +111,15 @@ test('Food search combines offline BLS 4.0 ingredients with Germany-first OpenFo
   await page.locator('button[onclick="openFoodModal()"]').first().click();
   await expect(page.locator('#foodModal.active')).toBeVisible();
 
-  // 1. Offline BLS 4.0 search (spelling variant "Brokkoli" -> "Broccoli roh" with 35 kcal)
+  // 1. Offline BLS 4.0 search (spelling variant "Brokkoli" -> "Broccoli roh", "Spaghetti" -> "Teigwaren eifrei, roh")
   await page.locator('#foodSearch').fill('Brokkoli');
   await expect(page.locator('#foodList')).toContainText('Grundzutaten (BLS 4.0 · offline)');
   await expect(page.locator('#foodList')).toContainText('Broccoli roh');
   await expect(page.locator('#foodList')).toContainText('35 kcal');
+
+  await page.locator('#foodSearch').fill('Spaghetti');
+  await expect(page.locator('#foodList')).toContainText('Teigwaren eifrei, roh');
+  await expect(page.locator('#foodList')).toContainText('346 kcal');
 
   // 2. Online Germany-first OpenFoodFacts search + hydration
   await page.locator('#foodSearch').fill('Spielberger');
