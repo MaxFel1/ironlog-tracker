@@ -1190,7 +1190,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     </svg>
     <div class="brand-text">
       <div class="logo">IRON<span class="plate" aria-hidden="true"></span>LOG</div>
-      <div class="logo-tag">Plan · Train · Track · <span id="appVersionTag">v23</span></div>
+      <div class="logo-tag">Plan · Train · Track · <span id="appVersionTag">v24</span></div>
     </div>
   </div>
   <div style="display:flex; align-items:center; gap:14px;">
@@ -2009,7 +2009,8 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     <div style="height:16px"></div>
     <div style="border-top:1px solid var(--border); padding-top:14px; font-family:'JetBrains Mono',monospace; font-size:13px; color:var(--text-dim);">
       Besitzer: <span id="settingsOwner" style="color:var(--text);">—</span><br>
-      IRON.LOG <span id="settingsVersion" style="color:var(--accent);">v23</span> — Hypertrophy Tracker
+      IRON.LOG <span id="settingsVersion" style="color:var(--accent);">v24</span> — Hypertrophy Tracker<br>
+      <span style="font-size:11px; color:var(--text-faint);">Nährwerte: BLS 4.0 (Max Rubner-Institut, CC BY 4.0) &amp; Open Food Facts</span>
     </div>
     <div style="height:16px"></div>
     <button class="btn" onclick="closeSettings()">Fertig</button>
@@ -2598,7 +2599,7 @@ const FOOD_DB = [
    STATE & STORAGE
    ================================================================= */
 const STORAGE_KEY = "ironlog_v1";
-const APP_VERSION = "v23";
+const APP_VERSION = "v24";
 window.APP_VERSION = APP_VERSION;
 
 /* --- FEEDBACK-KONFIGURATION ---------------------------------------
@@ -6213,9 +6214,91 @@ function clearTodayNutrition() {
 
 /* Food modal */
 let pendingFood = null;
+let blsFoods = null;
+let blsLoadPromise = null;
+let blsResultsCurrent = [];
+
+function normalizeFoodQuery(s) {
+  return String(s || '')
+    .toLocaleLowerCase('de')
+    .replace(/brokkoli/g, 'broccoli')
+    .replace(/jogurt/g, 'joghurt')
+    .replace(/haferflocken/g, 'hafer flocken')
+    .replace(/hähnchenbrust/g, 'hähnchen brust')
+    .replace(/putenbrust/g, 'pute brust')
+    .replace(/kartoffeln\b/g, 'kartoffel')
+    .replace(/[,;()[\]/–—-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function ensureBlsFoodsLoaded() {
+  if (blsFoods) return Promise.resolve(blsFoods);
+  if (blsLoadPromise) return blsLoadPromise;
+  blsLoadPromise = fetch('./foods-bls.json')
+    .then(r => (r.ok ? r.json() : null))
+    .then(data => {
+      const rawItems = Array.isArray(data?.items) ? data.items : [];
+      blsFoods = rawItems.map(row => ({
+        name: row[0],
+        norm: normalizeFoodQuery(row[0]),
+        kcal: row[1],
+        p: row[2],
+        f: row[3],
+        c: row[4]
+      }));
+      if (document.getElementById('foodModal')?.classList.contains('active')) renderFoodList();
+      return blsFoods;
+    })
+    .catch(() => { blsLoadPromise = null; return []; });
+  return blsLoadPromise;
+}
+
+function searchBlsFoods(rawQuery, existingNames, limit = 15) {
+  if (!blsFoods || !blsFoods.length) return [];
+  const qNorm = normalizeFoodQuery(rawQuery);
+  if (qNorm.length < 2) return [];
+  const tokens = qNorm.split(' ').filter(Boolean);
+  if (!tokens.length) return [];
+  const scored = [];
+  for (let i = 0; i < blsFoods.length; i++) {
+    const it = blsFoods[i];
+    let ok = true;
+    for (let t = 0; t < tokens.length; t++) {
+      if (!it.norm.includes(tokens[t])) { ok = false; break; }
+    }
+    if (!ok) continue;
+    if (existingNames && existingNames.has(it.name.toLowerCase())) continue;
+    let score = 0;
+    if (it.norm === qNorm) score += 120;
+    else if (it.norm.startsWith(qNorm)) score += 50;
+    else if (it.norm.startsWith(tokens[0])) score += 25;
+    if (/\b(?:roh|frisch|natur|ungekocht)\b/.test(it.norm)) score += 8;
+    score -= it.name.length * 0.2;
+    scored.push({ it, score });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, limit).map(x => ({
+    name: x.it.name,
+    kcal: x.it.kcal,
+    p: x.it.p,
+    f: x.it.f,
+    c: x.it.c,
+    source: 'BLS 4.0'
+  }));
+}
+
+function selectBlsFood(i) {
+  const food = blsResultsCurrent[i];
+  if (!food) return;
+  closeFoodModal();
+  openPortion(food);
+}
+
 function openFoodModal() {
   document.getElementById('foodModal').classList.add('active');
   document.getElementById('foodSearch').value = '';
+  ensureBlsFoodsLoaded();
   renderFoodList();
 }
 function closeFoodModal() {
@@ -6366,9 +6449,20 @@ function renderFoodList() {
     }
   }
   html += filtered.map(({f, i}) => foodRow(f, `selectFoodByIndex(${i})`, custActions(f))).join('');
-  // Online-Sektion (Open Food Facts Namenssuche)
+  // Grundzutaten-Sektion (Bundeslebensmittelschlüssel BLS 4.0, offline, ~7.140 Lebensmittel)
+  if (raw.length >= 2) {
+    const existingNames = new Set(filtered.map(({ f }) => f.name.toLowerCase()));
+    blsResultsCurrent = searchBlsFoods(raw, existingNames, 15);
+    if (blsResultsCurrent.length) {
+      html += '<div class="food-recent-label">Grundzutaten (BLS 4.0 · offline)</div>';
+      html += blsResultsCurrent.map((f, i) => foodRow(f, `selectBlsFood(${i})`, '')).join('');
+    }
+  } else {
+    blsResultsCurrent = [];
+  }
+  // Online-Sektion (Open Food Facts Markenprodukte, DE bevorzugt)
   if (raw.length >= 3) {
-    html += '<div class="food-recent-label"><svg class="ic"><use href="#ic-online"/></svg> Mehr aus Open Food Facts</div>';
+    html += '<div class="food-recent-label"><svg class="ic"><use href="#ic-online"/></svg> Markenprodukte (Open Food Facts)</div>';
     if (onlineLoading && onlineQuery === raw) {
       html += '<div class="food-loading">Suche läuft…</div>';
     } else if (onlineError && onlineQuery === raw) {
@@ -6706,15 +6800,28 @@ async function lookupBarcode(ean) {
 }
 
 // Volltext-Namenssuche über Open Food Facts:
-// Primär Search-a-licious (search.openfoodfacts.org) + parallele Nährwert-Hydrierung über /api/v2/product/,
-// weil SAL selbst keine nutriments indiziert und cgi/search.pl oft 503 liefert.
+// Primär Search-a-licious (search.openfoodfacts.org, DE zuerst mit globalem Fallback)
+// + parallele Nährwert-Hydrierung über /api/v2/product/, da SAL keine nutriments indiziert.
 async function offSearchSAL(q, signal) {
   const fields = 'code,product_name,product_name_de,brands,image_url,image_small_url,image_front_small_url,states';
-  const url = `https://search.openfoodfacts.org/search?q=${encodeURIComponent(q)}&page_size=20&fields=${fields}`;
-  const res = await fetch(url, signal ? { signal } : undefined);
-  if (!res.ok) return { ok: false, products: [] };
-  const data = await res.json();
-  return { ok: true, products: data.hits || data.products || [] };
+  const fetchSal = async (queryText) => {
+    const url = `https://search.openfoodfacts.org/search?q=${encodeURIComponent(queryText)}&page_size=20&fields=${fields}`;
+    const res = await fetch(url, signal ? { signal } : undefined);
+    if (!res.ok) return { ok: false, products: [] };
+    const data = await res.json();
+    return { ok: true, products: data.hits || data.products || [] };
+  };
+  const deRes = await fetchSal(`${q} countries:"en:germany"`);
+  if (deRes.ok && deRes.products.length >= 3) return deRes;
+  const globalRes = await fetchSal(q);
+  if (globalRes.ok) {
+    if (deRes.ok && deRes.products.length) {
+      const seen = new Set(deRes.products.map(p => p.code));
+      return { ok: true, products: [...deRes.products, ...globalRes.products.filter(p => !seen.has(p.code))] };
+    }
+    return globalRes;
+  }
+  return deRes;
 }
 async function offSearchLegacy(q, signal) {
   const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=20&fields=${OFF_PRODUCT_FIELDS}`;

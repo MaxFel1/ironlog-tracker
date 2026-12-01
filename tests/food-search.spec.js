@@ -1,10 +1,10 @@
 const { test, expect } = require('@playwright/test');
 
-test('Food online search uses OpenFoodFacts SAL + v2 product hydration and handles array brands', async ({ page }) => {
+test('Food search combines offline BLS 4.0 ingredients with Germany-first OpenFoodFacts SAL + v2 hydration', async ({ page }) => {
   await page.addInitScript(() => localStorage.clear());
 
   let legacyCalls = 0;
-  let salCalls = 0;
+  const salQueries = [];
   const hydratedCodes = [];
 
   await page.route('https://world.openfoodfacts.org/cgi/search.pl**', async (route) => {
@@ -13,7 +13,9 @@ test('Food online search uses OpenFoodFacts SAL + v2 product hydration and handl
   });
 
   await page.route('https://search.openfoodfacts.org/search**', async (route) => {
-    salCalls++;
+    const qParam = new URL(route.request().url()).searchParams.get('q') || '';
+    salQueries.push(qParam);
+    // Return 3 hits for the Germany-filtered query so global fallback is not needed
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -24,6 +26,13 @@ test('Food online search uses OpenFoodFacts SAL + v2 product hydration and handl
             product_name: 'Kleinblatt Haferflocken',
             product_name_de: 'Kleinblatt Haferflocken Vollkorn',
             brands: ['xx:Spielberger Mühle'],
+            states: ['en:nutrition-facts-completed']
+          },
+          {
+            code: '4015637883120',
+            product_name: 'Hafer Flocken Kleinblatt',
+            product_name_de: 'Hafer Flocken Kleinblatt',
+            brands: ['xx:Bauck Hof'],
             states: ['en:nutrition-facts-completed']
           },
           {
@@ -63,6 +72,27 @@ test('Food online search uses OpenFoodFacts SAL + v2 product hydration and handl
         })
       });
     }
+    if (code === '4015637883120') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          status: 1,
+          code,
+          product: {
+            code,
+            product_name_de: 'Hafer Flocken Kleinblatt',
+            brands: 'Bauck Hof',
+            nutriments: {
+              'energy-kcal_100g': 370,
+              proteins_100g: 13.0,
+              fat_100g: 6.7,
+              carbohydrates_100g: 60.0
+            }
+          }
+        })
+      });
+    }
     return route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -73,21 +103,28 @@ test('Food online search uses OpenFoodFacts SAL + v2 product hydration and handl
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: /Beispielplan ausprobieren/ }).click();
 
-  // Open Nutrition view -> Food modal -> search for a non-local grocery
+  // Open Nutrition view -> Food modal
   await page.getByRole('button', { name: /Mahlzeit loggen/ }).click();
   await page.locator('button[onclick="openFoodModal()"]').first().click();
   await expect(page.locator('#foodModal.active')).toBeVisible();
 
+  // 1. Offline BLS 4.0 search (spelling variant "Brokkoli" -> "Broccoli roh" with 35 kcal)
+  await page.locator('#foodSearch').fill('Brokkoli');
+  await expect(page.locator('#foodList')).toContainText('Grundzutaten (BLS 4.0 · offline)');
+  await expect(page.locator('#foodList')).toContainText('Broccoli roh');
+  await expect(page.locator('#foodList')).toContainText('35 kcal');
+
+  // 2. Online Germany-first OpenFoodFacts search + hydration
   await page.locator('#foodSearch').fill('Spielberger');
   await expect(page.locator('#foodList')).toContainText('Kleinblatt Haferflocken Vollkorn (Spielberger Mühle)');
   await expect(page.locator('#foodList')).toContainText('372 kcal');
   await expect(page.locator('#foodList')).not.toContainText('Unvollständiges Produkt');
 
-  expect(salCalls).toBe(1);
-  expect(legacyCalls).toBe(0); // SAL succeeded, so broken legacy cgi/search.pl was not needed
+  expect(salQueries.some(q => q.includes('countries:"en:germany"'))).toBe(true);
+  expect(legacyCalls).toBe(0);
   expect(hydratedCodes).toContain('4022381304184');
 
-  // Verify offProductToFood handles array brands with language prefix cleanly
+  // 3. Verify offProductToFood handles array brands with language prefix cleanly
   const normalized = await page.evaluate(() => offProductToFood({
     product_name_de: 'Bio Hafer',
     brands: ['xx:Bauck Hof'],

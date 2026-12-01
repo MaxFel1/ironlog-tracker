@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'dist');
-const files = ['index.html', 'garmin-catalog.js', 'garmin-connect.js', 'garmin-sync.js', 'manifest.json', 'sw.js', 'icon-192.png', 'icon-512.png'];
+const files = ['index.html', 'foods-bls.json', 'garmin-catalog.js', 'garmin-connect.js', 'garmin-sync.js', 'manifest.json', 'sw.js', 'icon-192.png', 'icon-512.png'];
 
 // Sicherstellen, dass APP_VERSION in index.html und CACHE in sw.js synchron sind
 const htmlSrc = await fs.readFile(path.join(root, 'index.html'), 'utf8');
