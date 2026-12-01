@@ -1,0 +1,9 @@
+node_modules/
+playwright-report/
+test-results/
+tmp/
+dist/
+.wrangler/
+.dev.vars
+.env
+.venv/

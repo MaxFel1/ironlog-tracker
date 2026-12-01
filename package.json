@@ -1,0 +1,11 @@
+{
+  "name": "ironlog-tracker",
+  "private": true,
+  "scripts": {
+    "build": "node tools/build-dist.mjs",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.64.1"
+  }
+}

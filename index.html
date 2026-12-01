@@ -19,6 +19,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="garmin-catalog.js"></script>
+<script src="garmin-connect.js"></script>
+<script src="garmin-sync.js"></script>
 
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -363,10 +366,14 @@ main { padding: 20px; }
 /* SET ROW */
 .set-row {
   display: grid;
-  grid-template-columns: 28px 1fr 1fr 40px;
+  grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr) 44px;
   gap: 8px;
   align-items: center;
   margin-bottom: 7px;
+}
+.set-row.cols-many,
+.set-header.cols-many {
+  gap: 6px;
 }
 .set-num {
   font-family: 'JetBrains Mono', monospace;
@@ -378,13 +385,17 @@ main { padding: 20px; }
   background: var(--bg-inset);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 12px 10px;
+  padding: 12px 6px;
   color: var(--text);
   font-family: 'JetBrains Mono', monospace;
   font-variant-numeric: tabular-nums;
   font-size: 16px;
   text-align: center;
   width: 100%;
+  min-width: 0;
+}
+.set-row.cols-many input {
+  padding: 12px 4px;
 }
 .set-row input:focus {
   outline: none;
@@ -397,17 +408,34 @@ main { padding: 20px; }
   font-size: 14px;
 }
 .set-check {
-  width: 40px;
+  width: 44px;
   height: 44px;
+  padding: 0;
   border-radius: 10px;
   background: var(--bg-inset);
   border: 1px solid var(--border);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  font-size: 18px;
-  transition: background 0.15s, border-color 0.15s;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+.set-check:active {
+  transform: scale(0.95);
+}
+.set-check:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .set-check.checked {
   background: var(--success);
@@ -416,13 +444,17 @@ main { padding: 20px; }
 }
 .set-header {
   display: grid;
-  grid-template-columns: 28px 1fr 1fr 40px;
+  grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr) 44px;
   gap: 8px;
   font-size: 12px;
   color: var(--text-dim);
   font-weight: 600;
   text-align: center;
   margin-bottom: 8px;
+}
+.set-header > div {
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .timer {
@@ -507,6 +539,130 @@ main { padding: 20px; }
 .alt-text {
   font-size: 13px;
   color: var(--text-faint);
+}
+.alt-chip {
+  background: rgba(242,151,46,0.10);
+  border: 1px solid rgba(242,151,46,0.30);
+  color: var(--accent);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: 'Manrope', sans-serif;
+}
+.ex-badge {
+  display: inline-block;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  margin-left: 6px;
+  vertical-align: middle;
+  background: rgba(242,151,46,0.16);
+  color: var(--accent);
+}
+.set-edit-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.set-edit-row button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.ex-pick-list {
+  max-height: 200px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-bottom: 12px;
+  background: var(--bg);
+}
+.ex-pick-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  font-size: 14px;
+}
+.ex-pick-item:last-child { border-bottom: none; }
+.ex-pick-item:hover { background: rgba(242,151,46,0.08); }
+.ex-pick-meta {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+.garmin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  color: var(--text-dim);
+  background: rgba(242,151,46,0.09);
+  border: 1px solid rgba(242,151,46,0.24);
+  border-radius: 10px;
+  padding: 6px 10px;
+  margin: 6px 0 8px;
+}
+.garmin-action-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+.btn-danger-ghost {
+  background: rgba(224,88,79,0.10);
+  border: 1px solid rgba(224,88,79,0.35);
+  color: #f08078;
+}
+.hist-edit-ex {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+.hist-edit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.hist-edit-row {
+  display: grid;
+  grid-template-columns: 26px minmax(0,1fr) minmax(0,1fr);
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.hist-edit-row input {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 8px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 15px;
+  text-align: center;
+}
+.hist-edit-actions {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  margin-top: 10px;
 }
 /* Range slider */
 input[type="range"] {
@@ -1007,6 +1163,12 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
 .undo-btn { background: transparent; border: none; color: var(--accent); font-family: 'Manrope', sans-serif; font-weight: 800; font-size: 14px; padding: 8px 10px; cursor: pointer; }
 .timer-btn { min-height: 44px; }
 .btn-small { min-height: 40px; }
+  .garmin-conn { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; font-size:13.5px; margin-bottom:12px; }
+  .garmin-conn-dot { width:10px; height:10px; border-radius:50%; background:var(--text-faint); flex:none; }
+  .garmin-conn[data-state="connected"] .garmin-conn-dot { background:#3fb950; box-shadow:0 0 0 3px rgba(63,185,80,0.2); }
+  .garmin-conn[data-state="relogin"] .garmin-conn-dot, .garmin-conn[data-state="error"] .garmin-conn-dot { background:#d29922; }
+  .garmin-conn[data-state="checking"] .garmin-conn-dot { background:var(--accent); opacity:0.6; }
+  .garmin-worker summary { cursor:pointer; font-size:13.5px; color:var(--text-dim); }
 </style>
 </head>
 
@@ -1028,7 +1190,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     </svg>
     <div class="brand-text">
       <div class="logo">IRON<span class="plate" aria-hidden="true"></span>LOG</div>
-      <div class="logo-tag">Plan · Train · Track</div>
+      <div class="logo-tag">Plan · Train · Track · <span id="appVersionTag">v25</span></div>
     </div>
   </div>
   <div style="display:flex; align-items:center; gap:14px;">
@@ -1068,6 +1230,10 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     </div>
     <div class="day-tabs" id="dayTabs"></div>
     <button class="btn" id="startWorkoutBtn"><svg class="ic"><use href="#ic-play"/></svg> Training starten</button>
+    <div class="garmin-action-row">
+      <button class="btn btn-secondary btn-small" id="todayGarminPushBtn" onclick="pushActiveWorkoutToGarmin()" style="width:100%;"><svg class="ic"><use href="#ic-upload"/></svg> An Garmin</button>
+      <button class="btn btn-secondary btn-small" id="todayGarminSyncBtn" onclick="syncFromGarminCloud()" style="width:100%;"><svg class="ic"><use href="#ic-download"/></svg> Garmin Sync</button>
+    </div>
   </div>
 
   <div class="card">
@@ -1096,6 +1262,8 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
   <div id="wodCard"></div>
   <div id="exerciseList"></div>
 
+  <button class="btn btn-secondary" id="addExerciseBtn" style="margin-top:12px;" onclick="openExerciseModal('add')">+ Übung hinzufügen</button>
+  <button class="btn btn-secondary" id="trainingGarminPushBtn" style="margin-top:8px;" onclick="pushActiveWorkoutToGarmin()"><svg class="ic"><use href="#ic-upload"/></svg> An Garmin senden</button>
   <button class="btn" id="finishWorkoutBtn" style="margin-top:14px; display:none;">✓ Training abschließen</button>
   <button class="btn btn-secondary" id="abortWorkoutBtn" style="margin-top:8px; display:none;" onclick="abortWorkout()"><svg class="ic"><use href="#ic-close"/></svg> Training abbrechen</button>
 </section>
@@ -1309,6 +1477,13 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     <div style="height:8px"></div>
     <button class="btn btn-secondary" onclick="exportCsv()"><svg class="ic"><use href="#ic-download"/></svg> Training als CSV (Excel)</button>
     <div style="height:8px"></div>
+    <button class="btn btn-secondary" onclick="pushActiveWorkoutToGarmin()"><svg class="ic"><use href="#ic-upload"/></svg> Workout an Garmin Connect senden</button>
+    <div style="height:8px"></div>
+    <button class="btn btn-secondary" onclick="syncFromGarminCloud()"><svg class="ic"><use href="#ic-download"/></svg> Trainings von Garmin Connect synchronisieren</button>
+    <div id="garminCloudStatus" style="font-size:12px; color:var(--text-faint); line-height:1.5; margin-top:6px;">
+      Verbinde dein Garmin-Konto unter Einstellungen → Garmin. Funktioniert auch in Firefox auf Android und synct direkt mit deiner Forerunner 245 Music.
+    </div>
+    <div style="height:8px"></div>
     <button class="btn btn-secondary" onclick="document.getElementById('importFile').click()"><svg class="ic"><use href="#ic-upload"/></svg> Import (JSON)</button>
     <input type="file" id="importFile" accept=".json" style="display:none" onchange="importData(event)">
     <div style="height:8px"></div>
@@ -1373,6 +1548,20 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     <div class="modal-title" id="dayDetailTitle">—</div>
     <div id="dayDetailBody"></div>
     <button class="btn btn-secondary" onclick="closeDayDetail()">Schließen</button>
+  </div>
+</div>
+
+<!-- HISTORIE-SESSION BEARBEITEN (Gewichte / Sätze nachtragen) -->
+<div class="modal-bg" id="editHistoryModal">
+  <div class="modal">
+    <div class="modal-title" id="editHistTitle">Training bearbeiten</div>
+    <div style="font-size:12.5px; color:var(--text-dim); margin-bottom:12px; line-height:1.45;">
+      Gewichte und Wiederholungen anpassen oder nach Garmin-Sync nachtragen. Mit <b>↓ alle</b> übernimmst du das Gewicht aus Satz 1 für alle Sätze der Übung.
+    </div>
+    <div id="editHistBody"></div>
+    <button class="btn" id="saveHistEditBtn" onclick="saveHistoryEdit()">✓ Änderungen speichern</button>
+    <div style="height:8px"></div>
+    <button class="btn btn-secondary" onclick="closeHistoryEdit()">Abbrechen</button>
   </div>
 </div>
 
@@ -1550,26 +1739,65 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
   </div>
 </div>
 
-<!-- SCHEIBEN- & AUFWÄRMRECHNER -->
-<div class="modal-bg" id="plateModal">
+<!-- LIVE EXERCISE SWAP / ADD MODAL -->
+<div class="modal-bg" id="exerciseEditModal">
   <div class="modal">
-    <div class="modal-title">Scheibenrechner</div>
+    <div class="modal-title" id="exEditModalTitle">Übung tauschen</div>
+    <div id="exEditQuickAlt" style="margin-bottom:10px; display:none;"></div>
     <div class="input-group">
-      <label>Zielgewicht (kg)</label>
-      <input type="number" id="plateTarget" inputmode="decimal" step="0.5" min="0" oninput="renderPlateCalc()">
+      <label>Übung suchen oder frei eingeben</label>
+      <input type="text" id="exEditSearch" placeholder="z.B. Schrägbankdrücken, Kabelrudern, Dips…" oninput="renderExercisePicker()">
+    </div>
+    <div class="ex-pick-list" id="exPickList"></div>
+    <div class="input-group">
+      <label>Übungsname</label>
+      <input type="text" id="exEditName" placeholder="Name der Übung" oninput="exEditCtx.nameTouched = true">
+    </div>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+      <div class="input-group">
+        <label>Sätze</label>
+        <input type="number" id="exEditSets" min="1" max="20" value="3" inputmode="numeric">
+      </div>
+      <div class="input-group">
+        <label>Ziel (Wdh. / Zeit)</label>
+        <input type="text" id="exEditReps" placeholder="z.B. 8-10 oder 60s" value="8-10">
+      </div>
+    </div>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+      <div class="input-group">
+        <label>Typ</label>
+        <select id="exEditType" onchange="onExerciseTypeChange()">
+          <option value="strength">Kraft (kg × Wdh.)</option>
+          <option value="bodyweight">Körpergewicht (Wdh.)</option>
+          <option value="timed">Halten / Zeit (Sek.)</option>
+          <option value="cardio">Kardio (Min / km)</option>
+        </select>
+      </div>
+      <div class="input-group">
+        <label>Pause (Sek.)</label>
+        <input type="number" id="exEditRest" min="0" max="600" step="15" value="90" inputmode="numeric">
+      </div>
     </div>
     <div class="input-group">
-      <label>Stange</label>
-      <select id="plateBar" onchange="renderPlateCalc()">
-        <option value="20">Langhantel 20 kg</option>
-        <option value="15">Frauen-/Technikstange 15 kg</option>
-        <option value="10">Curl-/Kurzstange 10 kg</option>
-        <option value="0">Ohne Stange (Maschine/KH)</option>
+      <label>Supersatz-Gruppe</label>
+      <select id="exEditGroup">
+        <option value="">Kein Supersatz (Einzelübung)</option>
+        <option value="A">Supersatz A</option>
+        <option value="B">Supersatz B</option>
+        <option value="C">Supersatz C</option>
+        <option value="D">Supersatz D</option>
       </select>
     </div>
-    <div id="plateResult" style="margin:6px 0 12px;"></div>
-    <div id="warmupResult" style="margin-bottom:12px;"></div>
-    <button class="btn btn-secondary" onclick="closePlateCalc()">Schließen</button>
+    <div class="input-group" style="margin-top:4px;">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <input type="checkbox" id="exEditPersistPlan" style="width:auto; transform:scale(1.3);">
+        <label for="exEditPersistPlan" style="margin:0; font-size:13.5px; color:var(--text-dim); cursor:pointer;">Auch dauerhaft im aktiven Plan speichern</label>
+      </div>
+    </div>
+    <button class="btn" id="exEditConfirmBtn" onclick="confirmExerciseEdit()">✓ Übernehmen</button>
+    <div style="height:8px"></div>
+    <button class="btn btn-secondary btn-danger-ghost" id="exEditRemoveBtn" style="display:none; margin-bottom:8px;" onclick="removeCurrentEditExercise()">Übung aus Training entfernen</button>
+    <button class="btn btn-secondary" onclick="closeExerciseModal()">Abbrechen</button>
   </div>
 </div>
 
@@ -1628,6 +1856,71 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     <div style="border-top:1px solid var(--border); margin:18px 0;"></div>
     <div style="font-family:'Sora'; font-size:18px; letter-spacing:0.04em; margin-bottom:10px; color:var(--accent);">Trainingsplan</div>
     <button class="btn btn-secondary btn-small" onclick="closeSettings(); openPlansModal();" style="width:100%;">Pläne verwalten / importieren</button>
+
+    <div style="border-top:1px solid var(--border); margin:18px 0;"></div>
+    <div style="font-family:'Sora'; font-size:18px; letter-spacing:0.04em; margin-bottom:10px; color:var(--accent);">Garmin</div>
+    <div id="garminConnBadge" class="garmin-conn" data-state="unknown">
+      <span class="garmin-conn-dot"></span>
+      <span id="garminLoginState">Nicht verbunden</span>
+    </div>
+
+    <form id="garminLoginForm" onsubmit="event.preventDefault(); connectGarminAccount();" autocomplete="on">
+      <div class="input-group">
+        <label>Garmin Connect E-Mail</label>
+        <input type="email" id="garminLoginEmail" autocomplete="username" placeholder="name@example.com">
+      </div>
+      <div class="input-group">
+        <label>Garmin Connect Passwort</label>
+        <input type="password" id="garminLoginPassword" autocomplete="current-password">
+      </div>
+      <div id="garminMfaGroup" class="input-group" style="display:none;">
+        <label>2FA-Code (per E-Mail/App erhalten)</label>
+        <input type="text" id="garminMfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10">
+      </div>
+      <button type="submit" id="garminLoginBtn" class="btn btn-small" style="width:100%;">Mit Garmin verbinden</button>
+      <div style="font-size:11.5px; color:var(--text-dim); line-height:1.5; margin-top:8px;">
+        E-Mail und Passwort gehen nur an deinen eigenen Worker und werden weder dort noch in der App gespeichert. Der Worker behält nur die Garmin-Tokens und erneuert sie selbst.
+      </div>
+    </form>
+    <button type="button" id="garminLogoutBtn" class="btn btn-secondary btn-small" onclick="disconnectGarminAccount()" style="width:100%; display:none;">Garmin-Konto abmelden</button>
+
+    <div class="input-group" style="margin-top:14px;">
+      <label>Kalender-Planung beim Senden</label>
+      <select id="setGarminScheduleMode" onchange="saveGarminSyncSettings()">
+        <option value="today">Heute im Garmin-Kalender einplanen</option>
+        <option value="tomorrow">Morgen im Garmin-Kalender einplanen</option>
+        <option value="none">Nicht automatisch einplanen</option>
+      </select>
+    </div>
+    <div class="input-group">
+      <div style="display:flex; align-items:center; gap:12px;">
+        <input type="checkbox" id="setGarminUpdateExisting" onchange="saveGarminSyncSettings()" style="width:auto; transform:scale(1.4);">
+        <span style="font-size:14px; color:var(--text-dim);">Bestehendes Garmin-Workout aktualisieren (keine Duplikate)</span>
+      </div>
+    </div>
+    <div class="input-group">
+      <div style="display:flex; align-items:center; gap:12px;">
+        <input type="checkbox" id="setGarminIncludeCardio" onchange="saveGarminSyncSettings()" style="width:auto; transform:scale(1.4);">
+        <span style="font-size:14px; color:var(--text-dim);">Auch Cardio- &amp; WOD-Aktivitäten beim Sync importieren</span>
+      </div>
+    </div>
+    <div id="garminSettingsStatus" style="font-size:12.5px; color:var(--text-dim); line-height:1.5;"></div>
+
+    <details id="garminWorkerDetails" class="garmin-worker" style="margin-top:12px;">
+      <summary>Worker-Verbindung (Cloudflare)</summary>
+      <div style="font-size:12px; color:var(--text-dim); line-height:1.5; margin:8px 0 10px;">
+        Dein persönlicher Cloudflare Worker verbindet IRON.LOG mit Garmin Connect. Nur einmal einrichten.
+      </div>
+      <div class="input-group">
+        <label>Worker-URL</label>
+        <input type="url" id="setGarminWorkerUrl" placeholder="https://ironlog-garmin-sync.dein-name.workers.dev" onchange="saveGarminSyncSettings()">
+      </div>
+      <div class="input-group">
+        <label>Persönliches Sync-Token</label>
+        <input type="password" id="setGarminWorkerToken" placeholder="IRONLOG_SYNC_TOKEN" onchange="saveGarminSyncSettings()">
+      </div>
+      <button class="btn btn-secondary btn-small" onclick="testGarminSyncConnection()" style="width:100%;">Verbindung prüfen</button>
+    </details>
 
     <div style="border-top:1px solid var(--border); margin:18px 0;"></div>
     <div style="font-family:'Sora'; font-size:18px; letter-spacing:0.04em; margin-bottom:10px; color:var(--accent);">Anzeige</div>
@@ -1716,7 +2009,8 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     <div style="height:16px"></div>
     <div style="border-top:1px solid var(--border); padding-top:14px; font-family:'JetBrains Mono',monospace; font-size:13px; color:var(--text-dim);">
       Besitzer: <span id="settingsOwner" style="color:var(--text);">—</span><br>
-      IRON.LOG — Hypertrophy Tracker
+      IRON.LOG <span id="settingsVersion" style="color:var(--accent);">v25</span> — Hypertrophy Tracker<br>
+      <span style="font-size:11px; color:var(--text-faint);">Nährwerte: BLS 4.0 (Max Rubner-Institut, CC BY 4.0) &amp; Open Food Facts</span>
     </div>
     <div style="height:16px"></div>
     <button class="btn" onclick="closeSettings()">Fertig</button>
@@ -2151,6 +2445,10 @@ function getDay(idx) {
   return days[(idx % days.length + days.length) % days.length];
 }
 function getExerciseDef(id) {
+  if (state.activeWorkout && Array.isArray(state.activeWorkout.exercises)) {
+    const active = state.activeWorkout.exercises.find(e => e.id === id);
+    if (active) return active;
+  }
   for (const pl of state.plans || []) {
     for (const d of pl.days) { const ex = d.exercises.find(e => e.id === id); if (ex) return ex; }
   }
@@ -2301,6 +2599,8 @@ const FOOD_DB = [
    STATE & STORAGE
    ================================================================= */
 const STORAGE_KEY = "ironlog_v1";
+const APP_VERSION = "v25";
+window.APP_VERSION = APP_VERSION;
 
 /* --- FEEDBACK-KONFIGURATION ---------------------------------------
    Für zentrales Sammeln von Feedback (kein eigener Server nötig):
@@ -2310,7 +2610,7 @@ const STORAGE_KEY = "ironlog_v1";
    Dann landen alle Rückmeldungen in deinem Postfach.
    Ohne Key: Fallback auf E-Mail (feedbackEmail) bzw. nur lokale Speicherung. */
 const FEEDBACK_CONFIG = {
-  accessKey: "454b6fdb-207d-45e2-9c37-42e744623941",   // Web3Forms Access Key
+  accessKey: "",                 // optional: eigener Web3Forms Access Key
   feedbackEmail: ""              // optional: E-Mail für mailto-Fallback
 };
 
@@ -2461,6 +2761,33 @@ function normalizeState() {
   if (state.settings.weeklyGoal === undefined) state.settings.weeklyGoal = null;
   if (typeof state.settings.textScale !== 'number') state.settings.textScale = 1;
   if (typeof state.settings.kbAutoHideSec !== 'number') state.settings.kbAutoHideSec = 5;
+  if (!state.settings.garminSync || typeof state.settings.garminSync !== 'object') {
+    state.settings.garminSync = {
+      workerUrl: '',
+      token: '',
+      autoScheduleToday: true,
+      scheduleMode: 'today',
+      updateExisting: true,
+      includeCardio: false,
+      lastPushedWorkouts: {},
+      lastSync: null
+    };
+  }
+  if (typeof state.settings.garminSync.autoScheduleToday !== 'boolean') {
+    state.settings.garminSync.autoScheduleToday = true;
+  }
+  if (!['today', 'tomorrow', 'none'].includes(state.settings.garminSync.scheduleMode)) {
+    state.settings.garminSync.scheduleMode = state.settings.garminSync.autoScheduleToday ? 'today' : 'none';
+  }
+  if (typeof state.settings.garminSync.updateExisting !== 'boolean') {
+    state.settings.garminSync.updateExisting = true;
+  }
+  if (typeof state.settings.garminSync.includeCardio !== 'boolean') {
+    state.settings.garminSync.includeCardio = false;
+  }
+  if (!state.settings.garminSync.lastPushedWorkouts || typeof state.settings.garminSync.lastPushedWorkouts !== 'object') {
+    state.settings.garminSync.lastPushedWorkouts = {};
+  }
   if (!state.cycle || typeof state.cycle !== 'object') state.cycle = { lastPeriodStart: null, cycleLength: 28, autoDate: null };
   if (typeof state.cycle.cycleLength !== 'number') state.cycle.cycleLength = 28;
 
@@ -2525,6 +2852,26 @@ function normalizeState() {
     state.activeWorkout.dayName = d?.name || '';
     delete state.activeWorkout.day;
   }
+  // activeWorkout.exercises mit vollständigen Übungsdaten anreichern (Rückwärtskompatibilität)
+  if (state.activeWorkout && Array.isArray(state.activeWorkout.exercises)) {
+    const baseDay = getDay(state.activeWorkout.dayIdx || 0);
+    state.activeWorkout.exercises = state.activeWorkout.exercises.map(ex => {
+      const def = (baseDay?.exercises || []).find(e => e.id === ex.id) || null;
+      return {
+        type: def?.type || 'strength',
+        metrics: def?.metrics ? [...def.metrics] : undefined,
+        reps: def?.reps || '',
+        rpe: def?.rpe || '',
+        rest: def?.rest ?? 90,
+        cues: def?.cues || '',
+        alt: def?.alt || '',
+        target: def?.target || '',
+        group: def?.group || null,
+        ...ex,
+        sets: Array.isArray(ex.sets) ? ex.sets : []
+      };
+    });
+  }
 
   // alte Historie (.day Key, Übungen ohne name) -> dayCode/Name + Übungsnamen ergänzen
   const dayKeyMap = { upperA:["UA","Upper A — Push-Fokus"], lowerA:["LA","Lower A — Quad-Fokus"], upperB:["UB","Upper B — Pull-Fokus"], lowerB:["LB","Lower B — Posterior-Fokus"] };
@@ -2541,15 +2888,9 @@ function normalizeState() {
 
   // --- Profil & Targets ---
   if (!state.profile) {
-    const hasData = (state.workoutHistory && state.workoutHistory.length) || (state.weights && state.weights.length);
     const latestWeight = state.weights && state.weights.length ? state.weights[state.weights.length-1].kg : null;
-    if (hasData) {
-      // bestehender Nutzer (Markus): Werte aus bisheriger App übernehmen
-      state.profile = { name: "Markus F.", sex: "m", age: 37, height: 183, weight: latestWeight || 84, activity: 1.6, goalDelta: 400 };
-    } else {
-      // frischer Start: neutrale Defaults, Nutzer konfiguriert selbst
-      state.profile = { name: "", sex: "m", age: 30, height: 178, weight: 78, activity: 1.55, goalDelta: 300 };
-    }
+    // neutrale Defaults, Nutzer konfiguriert selbst
+    state.profile = { name: "", sex: "m", age: 30, height: 178, weight: latestWeight || 78, activity: 1.55, goalDelta: 300 };
   }
   if (!state.targets) state.targets = computeTargets(state.profile);
   state.schemaVersion = 2;
@@ -2882,9 +3223,13 @@ function renderToday() {
   document.getElementById('startWorkoutBtn').innerHTML =
     state.activeWorkout ? '<svg class="ic"><use href="#ic-play"/></svg> Training fortsetzen' : '<svg class="ic"><use href="#ic-play"/></svg> Training starten';
 
-  // Besitzer/Profilname im Footer
+  // Besitzer/Profilname & Version im Header/Footer
+  const verEl = document.getElementById('appVersionTag');
+  if (verEl) verEl.textContent = APP_VERSION;
+  const setVerEl = document.getElementById('settingsVersion');
+  if (setVerEl) setVerEl.textContent = APP_VERSION;
   const ownerEl = document.getElementById('ownerLine');
-  if (ownerEl) ownerEl.textContent = `IRON.LOG · ${state.profile.name ? state.profile.name : 'Profil einrichten →'}`;
+  if (ownerEl) ownerEl.textContent = `IRON.LOG ${APP_VERSION} · ${state.profile.name ? state.profile.name : 'Profil einrichten →'}`;
 }
 
 document.getElementById('startWorkoutBtn').onclick = () => {
@@ -2936,18 +3281,86 @@ function emptySet(ex) {
   exKeys(ex).forEach(k => { s[k] = ''; });
   return s;
 }
+function exSetCount(ex) {
+  return Array.isArray(ex.sets) ? ex.sets.length : Math.max(1, Number(ex.sets) || 1);
+}
+function snapshotExercise(ex) {
+  const count = exSetCount(ex);
+  const mets = exMetrics(ex);
+  const sets = Array.isArray(ex.sets)
+    ? ex.sets.map(s => ({ ...s }))
+    : Array.from({ length: count }, () => emptySet(ex));
+  return {
+    id: ex.id,
+    sourcePlanExId: ex.sourcePlanExId || ex.id,
+    name: ex.name,
+    type: ex.type || 'strength',
+    metrics: mets,
+    keys: mets.map(m => METRICS[m].key),
+    reps: ex.reps || '',
+    rpe: ex.rpe || '',
+    rest: Number.isFinite(Number(ex.rest)) ? Number(ex.rest) : 90,
+    cues: ex.cues || '',
+    alt: ex.alt || '',
+    target: ex.target || '',
+    group: ex.group || null,
+    sets,
+    swappedFrom: ex.swappedFrom || null,
+    addedInSession: !!ex.addedInSession
+  };
+}
+function getSessionExercises(dayIdx) {
+  if (state.activeWorkout && Array.isArray(state.activeWorkout.exercises)) {
+    return state.activeWorkout.exercises;
+  }
+  const day = getDay(dayIdx != null ? dayIdx : state.currentDayIdx);
+  return day ? (day.exercises || []) : [];
+}
+function getGarminExportDay() {
+  const dayIdx = state.activeWorkout ? state.activeWorkout.dayIdx : state.currentDayIdx;
+  const base = getDay(dayIdx);
+  if (!base) return null;
+  if (!state.activeWorkout) return base;
+  if (commitSetInputs()) saveState();
+  return {
+    ...base,
+    code: state.activeWorkout.dayCode || base.code,
+    name: state.activeWorkout.dayName || base.name,
+    exercises: state.activeWorkout.exercises.map(ex => {
+      let plannedWeight = Number(ex.plannedWeight);
+      if (!Number.isFinite(plannedWeight) || plannedWeight <= 0) {
+        plannedWeight = 0;
+        if (Array.isArray(ex.sets)) {
+          for (let j = ex.sets.length - 1; j >= 0; j--) {
+            const w = Number(ex.sets[j] && ex.sets[j].w);
+            if (Number.isFinite(w) && w > 0) { plannedWeight = w; break; }
+          }
+        }
+      }
+      return {
+        ...ex,
+        sets: exSetCount(ex),
+        ...(plannedWeight > 0 ? { plannedWeight } : {})
+      };
+    })
+  };
+}
 function exTargetLine(ex) {
+  const count = exSetCount(ex);
   if (ex.target) return `${ex.target}${ex.rest ? ` · ${ex.rest}s Pause` : ''}`;
-  if ((ex.type || 'strength') === 'strength')
-    return `${ex.sets} × ${ex.reps} · RPE ${ex.rpe} · ${ex.rest}s Pause`;
+  if ((ex.type || 'strength') === 'strength') {
+    const rpePart = ex.rpe ? ` · RPE ${ex.rpe}` : '';
+    const restPart = ex.rest ? ` · ${ex.rest}s Pause` : '';
+    return `${count} × ${ex.reps || '8-10'}${rpePart}${restPart}`;
+  }
   const labels = exMetrics(ex).map(m => METRICS[m].label + (METRICS[m].unit ? ` (${METRICS[m].unit})` : '')).join(' · ');
-  return `${ex.sets} × ${labels}${ex.rest ? ` · ${ex.rest}s Pause` : ''}`;
+  return `${count} × ${labels}${ex.rest ? ` · ${ex.rest}s Pause` : ''}`;
 }
 
 function exSetsState(ex, plan) {
   // Referenz pro Übung: jüngstes Workout suchen, das DIESE Übung tatsächlich enthält
   // (sonst „verdecken" Teil-Workouts die Referenz aus früheren vollständigen Sessions).
-  // Primär per id, als Fallback per Name (falls ein Plan neu importiert wurde → neue ids).
+  // Primär per id, als Fallback per Name (falls ein Plan neu importiert wurde oder Übung getauscht wurde).
   let lastEx = null;
   for (let i = state.workoutHistory.length - 1; i >= 0; i--) {
     const w = state.workoutHistory[i];
@@ -2955,35 +3368,54 @@ function exSetsState(ex, plan) {
     if (cand && cand.sets && cand.sets.length) { lastEx = cand; break; }
   }
   if (!lastEx) {
+    const norm = String(ex.name || '').trim().toLocaleLowerCase('de');
+    const canonical = window.GarminCatalog ? GarminCatalog.findByName(ex.name)?.name : null;
+    const canonicalNorm = canonical ? canonical.trim().toLocaleLowerCase('de') : null;
     for (let i = state.workoutHistory.length - 1; i >= 0; i--) {
       const w = state.workoutHistory[i];
-      const cand = (w.exercises || []).find(e => e.name && ex.name && e.name === ex.name);
+      const cand = (w.exercises || []).find(e => {
+        if (!e.name) return false;
+        const eNorm = String(e.name).trim().toLocaleLowerCase('de');
+        if (eNorm === norm) return true;
+        if (canonicalNorm) {
+          if (eNorm === canonicalNorm) return true;
+          const eCanon = window.GarminCatalog ? GarminCatalog.findByName(e.name)?.name : null;
+          if (eCanon && eCanon.trim().toLocaleLowerCase('de') === canonicalNorm) return true;
+        }
+        return false;
+      });
       if (cand && cand.sets && cand.sets.length) { lastEx = cand; break; }
     }
   }
   const activeEx = state.activeWorkout?.exercises.find(e => e.id === ex.id);
-  const sets = activeEx?.sets || Array.from({length: ex.sets}, () => emptySet(ex));
+  const sets = activeEx?.sets || (Array.isArray(ex.sets) ? ex.sets : Array.from({length: exSetCount(ex)}, () => emptySet(ex)));
   return { lastEx, sets };
 }
 function exCuesNoteHtml(ex, note) {
-  return `<div class="cues"><svg class="ic"><use href="#ic-tip"/></svg> ${ex.cues}</div>` +
+  const cuesHtml = ex.cues ? `<div class="cues"><svg class="ic"><use href="#ic-tip"/></svg> ${escHtml(ex.cues)}</div>` : '';
+  return cuesHtml +
     (note ? `<div class="note-display" id="noteDisp-${ex.id}"><svg class="ic"><use href="#ic-note"/></svg> ${note.replace(/</g,'&lt;')}</div>` : '');
 }
-function exSetTableHtml(ex, sets, lastEx) {
+function exSetTableHtml(ex, sets, lastEx, isStd = true) {
   const mets = exMetrics(ex);
-  const cols = `28px repeat(${mets.length},1fr) 40px`;
-  const header = `<div class="set-header" style="grid-template-columns:${cols}"><div>Set</div>${mets.map(m => `<div>${METRICS[m].label}${METRICS[m].unit ? ` (${METRICS[m].unit})` : ''}</div>`).join('')}<div></div></div>`;
+  const cols = `28px repeat(${mets.length},minmax(0,1fr)) 44px`;
+  const manyCls = mets.length >= 3 ? ' cols-many' : '';
+  const header = `<div class="set-header${manyCls}" style="grid-template-columns:${cols}"><div>Set</div>${mets.map(m => `<div>${METRICS[m].label}${METRICS[m].unit ? ` (${METRICS[m].unit})` : ''}</div>`).join('')}<div></div></div>`;
   const rows = sets.map((s,i) => {
     const lastSet = lastEx?.sets?.[i];
     const inputs = mets.map(m => {
       const k = METRICS[m].key;
       let ph = (lastSet && lastSet[k] != null && lastSet[k] !== '') ? lastSet[k] : '';
       if (ph === '' && m === 'reps' && ex.reps) ph = String(ex.reps).split('-')[0];
-      return `<input type="number" step="${METRICS[m].step}" inputmode="${METRICS[m].mode}" placeholder="${ph}" value="${s[k] ?? ''}" onchange="updateSet('${ex.id}',${i},'${k}',this.value)">`;
+      return `<input type="number" step="${METRICS[m].step}" inputmode="${METRICS[m].mode}" data-field="${k}" aria-label="Satz ${i+1} ${METRICS[m].label}" placeholder="${escHtml(String(ph))}" value="${escHtml(String(s[k] ?? ''))}" oninput="updateSet('${ex.id}',${i},'${k}',this.value,this)" onchange="updateSet('${ex.id}',${i},'${k}',this.value,this)">`;
     }).join('');
-    return `<div class="set-row" data-ex="${ex.id}" data-set="${i}" style="grid-template-columns:${cols}"><div class="set-num">${i+1}</div>${inputs}<div class="set-check ${s.done?'checked':''}" onclick="toggleSet('${ex.id}',${i},${ex.rest || 0})">${s.done?'✓':''}</div></div>`;
+    return `<div class="set-row${manyCls}" data-ex="${ex.id}" data-set="${i}" style="grid-template-columns:${cols}"><div class="set-num">${i+1}</div>${inputs}<button type="button" class="set-check ${s.done?'checked':''}" aria-pressed="${s.done?'true':'false'}" aria-label="Satz ${i+1} ${s.done?'als offen markieren':'abhaken'}" onclick="toggleSet('${ex.id}',${i},${ex.rest || 0})">${s.done?'✓':''}</button></div>`;
   }).join('');
-  return header + rows;
+  const setControls = isStd ? `<div class="set-edit-row">
+    <button type="button" class="btn-small btn-ghost" onclick="addSetToExercise('${ex.id}')">+ Satz</button>
+    <button type="button" class="btn-small btn-ghost" onclick="removeSetFromExercise('${ex.id}')" ${sets.length <= 1 ? 'disabled' : ''}>− Satz</button>
+  </div>` : '';
+  return header + rows + setControls;
 }
 function exTimerHtml(ex) {
   return `<div class="timer" id="timer-${ex.id}" style="display:none;">
@@ -3039,22 +3471,27 @@ function exProgressionHint(ex, lastEx) {
   const topReps = parseInt(m[2] || m[3] || m[1], 10);
   if (!topReps) return '';
   const sets = lastEx.sets.filter(s => s.w != null && s.r != null);
-  if (sets.length < (ex.sets || 1)) return '';
+  if (sets.length < exSetCount(ex)) return '';
   const w0 = sets[0].w;
   if (!w0 || !sets.every(s => s.w === w0 && s.r >= topReps)) return '';
   const next = +(w0 + 2.5).toFixed(1);
   return `<div class="prog-hint"><svg class="ic"><use href="#ic-trophy"/></svg> Letzte Einheit ${sets.length}×${topReps}+ @ ${w0} kg voll geschafft – heute <b>${next} kg</b> versuchen</div>`;
 }
 
-function exActionsHtml(ex, note) {
-  const plateBtn = exMetrics(ex).includes('weight')
-    ? `<button class="btn-small btn-ghost" onclick="openPlateCalc('${ex.id}')"><svg class="ic"><use href="#ic-target"/></svg> Scheiben</button>`
+function exActionsHtml(ex, note, exIdx = -1, totalEx = 0) {
+  const altHtml = ex.alt
+    ? `<button class="alt-chip" onclick="openExerciseModal('swap','${ex.id}',${escHtml(JSON.stringify(ex.alt))})">Alt: ${escHtml(ex.alt)}</button>`
+    : '';
+  const reorderHtml = (totalEx > 1 && exIdx >= 0)
+    ? `<button type="button" class="btn-small btn-ghost" onclick="moveExercise('${ex.id}',-1)" ${exIdx <= 0 ? 'disabled' : ''} aria-label="Übung nach oben">↑</button>
+       <button type="button" class="btn-small btn-ghost" onclick="moveExercise('${ex.id}',1)" ${exIdx >= totalEx - 1 ? 'disabled' : ''} aria-label="Übung nach unten">↓</button>`
     : '';
   return `<div class="exercise-actions">
-          <button class="btn-small btn-ghost" onclick="openNotesModal('${ex.id}')"><svg class="ic"><use href="#ic-note"/></svg> ${note ? 'Notiz bearbeiten' : 'Notiz hinzufügen'}</button>
-          ${plateBtn}
+          <button class="btn-small btn-ghost" onclick="openExerciseModal('swap','${ex.id}')"><svg class="ic"><use href="#ic-edit"/></svg> Tauschen</button>
+          ${reorderHtml}
+          <button class="btn-small btn-ghost" onclick="openNotesModal('${ex.id}')"><svg class="ic"><use href="#ic-note"/></svg> ${note ? 'Notiz bearbeiten' : 'Notiz'}</button>
           <a class="btn-small btn-ghost" href="${ytSearchUrl(ex.name)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none; display:inline-flex; align-items:center; gap:5px;"><span style="color:#ff3b30;"><svg class="ic"><use href="#ic-play"/></svg></span> Technik</a>
-          <span class="alt-text">Alt: ${ex.alt}</span>
+          ${altHtml}
         </div>`;
 }
 
@@ -3063,8 +3500,9 @@ function currentUnits() {
   const dayIdx = state.activeWorkout ? state.activeWorkout.dayIdx : state.currentDayIdx;
   const plan = getDay(dayIdx);
   if (!plan) return { plan: null, units: [] };
+  const exercises = getSessionExercises(dayIdx);
   const units = [];
-  plan.exercises.forEach(ex => {
+  exercises.forEach(ex => {
     const last = units[units.length - 1];
     if (ex.group && last && last.group === ex.group) last.items.push(ex);
     else units.push({ group: ex.group || null, items: [ex] });
@@ -3202,6 +3640,9 @@ function renderTraining() {
         if (!confirm("Aktives Training verwerfen und Tag wechseln?")) return;
         state.activeWorkout = null;
         stopTimer();
+      } else if (state.activeWorkout) {
+        blurActiveSetInput();
+        commitSetInputs();
       }
       if (prevIdx !== i) resetWodTimer();
       state.currentDayIdx = i;
@@ -3222,8 +3663,9 @@ function renderTraining() {
   list.innerHTML = '';
 
   // Render-Einheiten: aufeinanderfolgende Übungen mit gleichem group-Wert = Supersatz
+  const exercises = getSessionExercises(dayIdx);
   const units = [];
-  plan.exercises.forEach(ex => {
+  exercises.forEach(ex => {
     const last = units[units.length - 1];
     if (ex.group && last && last.group === ex.group) last.items.push(ex);
     else units.push({ group: ex.group || null, items: [ex] });
@@ -3238,32 +3680,38 @@ function renderTraining() {
   // ohne Timer: erste unerledigte Einheit.
   const timerIdx = showTimer ? timerAnchorIdx(units, plan) : -1;
 
+  const flatExercises = units.flatMap(u => u.items);
+  const totalFlatEx = flatExercises.length;
+
   units.forEach((unit, idx) => {
     if (showTimer && idx === timerIdx) list.appendChild(makeGlobalTimerEl());
     if (unit.items.length < 2) {
       // Einzelübung (wie gehabt)
       const ex = unit.items[0];
+      const flatIdx = flatExercises.indexOf(ex);
       const { lastEx, sets } = exSetsState(ex, plan);
-      const allDone = sets.every(s => s.done);
+      const totalSets = exSetCount(ex);
+      const allDone = sets.length > 0 && sets.every(s => s.done);
       const collapsed = allDone && state.activeWorkout && isStandardDay(plan);
       const note = state.notes[ex.id];
+      const modBadge = ex.swappedFrom ? `<span class="ex-badge">Getauscht</span>` : (ex.addedInSession ? `<span class="ex-badge">Neu</span>` : '');
       const wrap = document.createElement('div');
       wrap.className = 'exercise' + (collapsed ? ' done-collapsed' : '');
       wrap.dataset.exid = ex.id;
       wrap.innerHTML = `
       <div class="exercise-header" onclick="toggleExercise('${ex.id}')">
         <div style="flex:1; min-width:0;">
-          <div class="exercise-name">${ex.name}</div>
+          <div class="exercise-name">${escHtml(ex.name)}${modBadge}</div>
           <div class="exercise-target">${collapsed ? exDoneSummary(ex, sets) : exTargetLine(ex)}</div>
         </div>
-        <div class="exercise-status ${allDone && state.activeWorkout ? 'done' : ''}" id="exStatus-${ex.id}">${allDone && state.activeWorkout ? '✓' : `${sets.filter(s=>s.done).length}/${ex.sets}`}</div>
+        <div class="exercise-status ${allDone && state.activeWorkout ? 'done' : ''}" id="exStatus-${ex.id}">${allDone && state.activeWorkout ? '✓' : `${sets.filter(s=>s.done).length}/${totalSets}`}</div>
       </div>
       <div class="exercise-body">
         ${exCuesNoteHtml(ex, note)}
         ${isStandardDay(plan) ? exProgressionHint(ex, lastEx) : ''}
-        ${exSetTableHtml(ex, sets, lastEx)}
+        ${exSetTableHtml(ex, sets, lastEx, isStandardDay(plan))}
         ${exHoldHtml(ex)}
-        ${exActionsHtml(ex, note)}
+        ${exActionsHtml(ex, note, flatIdx, totalFlatEx)}
       </div>`;
       if (openExercises.has(ex.id)) wrap.classList.add('open');
       list.appendChild(wrap);
@@ -3273,28 +3721,31 @@ function renderTraining() {
       const firstId = unit.items[0].id;
       let done = 0, total = 0;
       const moves = unit.items.map((ex, mi) => {
+        const flatIdx = flatExercises.indexOf(ex);
         const { lastEx, sets } = exSetsState(ex, plan);
+        const mTotal = exSetCount(ex);
         const mDone = sets.filter(s => s.done).length;
-        done += mDone; total += ex.sets;
+        done += mDone; total += mTotal;
         const note = state.notes[ex.id];
-        const mAll = mDone === ex.sets && state.activeWorkout;
+        const mAll = mDone === mTotal && mTotal > 0 && state.activeWorkout;
+        const modBadge = ex.swappedFrom ? `<span class="ex-badge">Getauscht</span>` : (ex.addedInSession ? `<span class="ex-badge">Neu</span>` : '');
         return `
         <div class="ss-move">
           <div class="ss-move-head">
             <div style="flex:1; min-width:0;">
-              <div class="exercise-name" style="font-size:15px;"><span class="ss-tag">${grp}${mi+1}</span>${ex.name}</div>
+              <div class="exercise-name" style="font-size:15px;"><span class="ss-tag">${grp}${mi+1}</span>${escHtml(ex.name)}${modBadge}</div>
               <div class="exercise-target">${exTargetLine(ex)}</div>
             </div>
-            <div class="exercise-status ${mAll ? 'done' : ''}" id="exStatus-${ex.id}">${mAll ? '✓' : `${mDone}/${ex.sets}`}</div>
+            <div class="exercise-status ${mAll ? 'done' : ''}" id="exStatus-${ex.id}">${mAll ? '✓' : `${mDone}/${mTotal}`}</div>
           </div>
           ${exCuesNoteHtml(ex, note)}
           ${isStandardDay(plan) ? exProgressionHint(ex, lastEx) : ''}
-          ${exSetTableHtml(ex, sets, lastEx)}
+          ${exSetTableHtml(ex, sets, lastEx, isStandardDay(plan))}
           ${exHoldHtml(ex)}
-          ${exActionsHtml(ex, note)}
+          ${exActionsHtml(ex, note, flatIdx, totalFlatEx)}
         </div>`;
       }).join('');
-      const allDone = done === total && state.activeWorkout;
+      const allDone = done === total && total > 0 && state.activeWorkout;
       const collapsed = allDone && isStandardDay(plan);
       const wrap = document.createElement('div');
       wrap.className = 'exercise superset' + (collapsed ? ' done-collapsed' : '');
@@ -3303,7 +3754,7 @@ function renderTraining() {
       <div class="exercise-header" onclick="toggleExercise('${firstId}')">
         <div style="flex:1; min-width:0;">
           <div class="exercise-name"><svg class="ic"><use href="#ic-link"/></svg> Supersatz ${grp}</div>
-          <div class="exercise-target">${unit.items.map(e => e.name).join(' + ')}</div>
+          <div class="exercise-target">${unit.items.map(e => escHtml(e.name)).join(' + ')}</div>
         </div>
         <div class="exercise-status ${allDone ? 'done' : ''}" id="ssStatus-${firstId}">${allDone ? '✓' : `${done}/${total}`}</div>
       </div>
@@ -3321,6 +3772,11 @@ function renderTraining() {
   // Übungen starten immer eingeklappt — erst beim Antippen öffnen.
 
   // Buttons
+  const pushBtn = document.getElementById('trainingGarminPushBtn');
+  if (pushBtn) {
+    pushBtn.style.display = totalFlatEx > 0 ? 'block' : 'none';
+    pushBtn.innerHTML = `<svg class="ic"><use href="#ic-upload"/></svg> „${escHtml(plan.code || plan.name)}“ an Garmin senden`;
+  }
   document.getElementById('finishWorkoutBtn').style.display =
     state.activeWorkout ? 'block' : 'none';
   document.getElementById('abortWorkoutBtn').style.display =
@@ -3349,55 +3805,494 @@ function ensureActiveWorkout() {
       dayCode: day.code,
       dayName: day.name,
       started: Date.now(),
-      exercises: day.exercises.map(ex => ({
-        id: ex.id,
-        name: ex.name,
-        keys: exKeys(ex),
-        sets: Array.from({length: ex.sets}, () => emptySet(ex))
-      }))
+      exercises: day.exercises.map(ex => snapshotExercise(ex))
     };
   }
 }
 
-function updateSet(exId, setIdx, field, value) {
+function updateSet(exId, setIdx, field, value, inputEl) {
+  if (inputEl && inputEl.validity && inputEl.validity.badInput) return;
+  const hadActive = !!state.activeWorkout;
   ensureActiveWorkout();
   const ex = state.activeWorkout.exercises.find(e => e.id === exId);
-  if (!ex) return;
-  ex.sets[setIdx][field] = value;
-  saveState();
+  if (!ex || !ex.sets || !ex.sets[setIdx]) return;
+  if (!hadActive || String(ex.sets[setIdx][field] ?? '') !== String(value ?? '')) {
+    ex.sets[setIdx][field] = value;
+    saveState();
+  }
   document.getElementById('finishWorkoutBtn').style.display = 'block';
   document.getElementById('abortWorkoutBtn').style.display = 'block';
+}
+
+function blurActiveSetInput() {
+  const ae = document.activeElement;
+  if (ae && ae.tagName === 'INPUT' && ae.closest && ae.closest('.set-row')) {
+    ae.blur();
+  }
+}
+
+function commitSetInputs() {
+  if (!state.activeWorkout) return false;
+  let changed = false;
+  document.querySelectorAll('#exerciseList .set-row input[data-field]').forEach(inp => {
+    if (inp.validity && inp.validity.badInput) return;
+    const row = inp.closest('.set-row');
+    if (!row) return;
+    const exId = row.dataset.ex;
+    const setIdx = parseInt(row.dataset.set, 10);
+    const field = inp.dataset.field;
+    if (!exId || Number.isNaN(setIdx) || !field) return;
+    const ex = state.activeWorkout.exercises.find(e => e.id === exId);
+    if (!ex || !ex.sets || !ex.sets[setIdx]) return;
+    if (String(ex.sets[setIdx][field] ?? '') !== inp.value) {
+      ex.sets[setIdx][field] = inp.value;
+      changed = true;
+    }
+  });
+  return changed;
+}
+
+function addSetToExercise(exId) {
+  ensureActiveWorkout();
+  blurActiveSetInput();
+  commitSetInputs();
+  const ex = state.activeWorkout.exercises.find(e => e.id === exId);
+  if (!ex || ex.sets.length >= 20) return;
+  const last = ex.sets[ex.sets.length - 1];
+  const next = emptySet(ex);
+  if (last) {
+    exKeys(ex).forEach(k => { if (last[k] !== undefined && last[k] !== '') next[k] = last[k]; });
+  }
+  ex.sets.push(next);
+  openExercises.add(unitExIds(exId)[0]);
+  saveState();
+  renderTraining();
+  showToast(`Satz ${ex.sets.length} hinzugefügt`);
+}
+
+function removeSetFromExercise(exId) {
+  ensureActiveWorkout();
+  blurActiveSetInput();
+  commitSetInputs();
+  const ex = state.activeWorkout.exercises.find(e => e.id === exId);
+  if (!ex || ex.sets.length <= 1) return;
+  const last = ex.sets[ex.sets.length - 1];
+  if (last.done && !confirm('Letzten abgehakten Satz wirklich entfernen?')) return;
+  ex.sets.pop();
+  openExercises.add(unitExIds(exId)[0]);
+  saveState();
+  renderTraining();
+}
+
+/* ----- LIVE ÜBUNG TAUSCHEN / HINZUFÜGEN / ENTFERNEN ----- */
+let exEditCtx = { mode: 'add', exId: null, items: [], nameTouched: false };
+
+function buildExercisePickerCatalog() {
+  const byNorm = new Map();
+  const add = (item) => {
+    const name = sanitizeText(item.name || '').trim();
+    if (!name) return;
+    const key = name.toLocaleLowerCase('de');
+    const aliases = Array.isArray(item.aliases) ? item.aliases.map(a => String(a || '').trim().toLocaleLowerCase('de')).filter(Boolean) : [];
+    if (byNorm.has(key)) {
+      const existing = byNorm.get(key);
+      if (item.garmin) existing.garmin = true;
+      if (!existing.group && item.group) existing.group = item.group;
+      if (!existing.cues && item.cues) existing.cues = item.cues;
+      if (aliases.length) existing.aliases = [...new Set([...existing.aliases, ...aliases])];
+      return;
+    }
+    byNorm.set(key, {
+      name,
+      aliases,
+      group: item.group || '',
+      garmin: !!item.garmin,
+      type: item.type || 'strength',
+      metrics: item.metrics || null,
+      reps: item.reps || '8-10',
+      rest: item.rest ?? 90,
+      sets: item.sets || 3,
+      cues: item.cues || ''
+    });
+  };
+  if (window.GarminCatalog) {
+    for (const e of GarminCatalog.listAll()) {
+      add({
+        name: e.name, aliases: e.aliases || [], group: e.group, garmin: true,
+        type: e.defaultType || 'strength',
+        metrics: e.defaultMetrics || null,
+        reps: e.defaultReps || '8-10',
+        rest: e.defaultType === 'bodyweight' ? 60 : 90,
+        sets: 3
+      });
+    }
+  }
+  for (const pl of state.plans || []) {
+    for (const d of pl.days || []) {
+      for (const ex of d.exercises || []) {
+        const mapped = window.GarminCatalog ? !!GarminCatalog.findByName(ex.name) : false;
+        add({
+          name: ex.name, group: d.code || 'Plan', garmin: mapped,
+          type: ex.type || 'strength', metrics: ex.metrics || null,
+          reps: ex.reps || '8-10', rest: ex.rest ?? 90, sets: exSetCount(ex), cues: ex.cues || ''
+        });
+      }
+    }
+  }
+  for (const w of state.workoutHistory || []) {
+    for (const ex of w.exercises || []) {
+      const mapped = window.GarminCatalog ? !!GarminCatalog.findByName(ex.name) : false;
+      add({ name: ex.name, group: 'Historie', garmin: mapped });
+    }
+  }
+  return [...byNorm.values()];
+}
+
+function findPickerItemByName(name) {
+  const norm = String(name || '').trim().toLocaleLowerCase('de');
+  if (!norm) return null;
+  const items = exEditCtx.items || [];
+  const exact = items.find(it => it.name.toLocaleLowerCase('de') === norm || (it.aliases || []).includes(norm));
+  if (exact) return exact;
+  if (window.GarminCatalog) {
+    const hit = GarminCatalog.findByName(name);
+    if (hit) {
+      const canonNorm = hit.name.toLocaleLowerCase('de');
+      return items.find(it => it.name.toLocaleLowerCase('de') === canonNorm) || null;
+    }
+  }
+  return null;
+}
+
+function uiTypeFromExercise(ex) {
+  const mets = exMetrics(ex);
+  if (mets.includes('time_s')) return 'timed';
+  if (ex.type === 'cardio' || mets.includes('dist_km') || mets.includes('time')) return 'cardio';
+  if (ex.type === 'bodyweight' && !mets.includes('weight')) return 'bodyweight';
+  return 'strength';
+}
+
+function metricsForUiType(uiType) {
+  switch (uiType) {
+    case 'timed': return { type: 'bodyweight', metrics: ['time_s'] };
+    case 'bodyweight': return { type: 'bodyweight', metrics: ['reps'] };
+    case 'cardio': return { type: 'cardio', metrics: ['time', 'dist_km'] };
+    default: return { type: 'strength', metrics: ['weight', 'reps'] };
+  }
+}
+
+function isTimeRepsString(val) {
+  return /\d\s*(?:s|sek\.?|sec\.?)\s*$/i.test(String(val || '').trim());
+}
+
+function syncModalTypeAndReps(targetType, fallbackReps) {
+  const typeEl = document.getElementById('exEditType');
+  const repsEl = document.getElementById('exEditReps');
+  const prevType = typeEl.value;
+  typeEl.value = targetType;
+  const curReps = String(repsEl.value || '').trim();
+  if (targetType === 'timed') {
+    if (!isTimeRepsString(curReps)) repsEl.value = fallbackReps && isTimeRepsString(fallbackReps) ? fallbackReps : '60s';
+  } else if (prevType === 'timed' || isTimeRepsString(curReps)) {
+    repsEl.value = (fallbackReps && !isTimeRepsString(fallbackReps)) ? fallbackReps : '8-10';
+  }
+}
+
+function onExerciseTypeChange() {
+  const nextType = document.getElementById('exEditType').value;
+  const repsEl = document.getElementById('exEditReps');
+  const curReps = String(repsEl.value || '').trim();
+  if (nextType === 'timed' && !isTimeRepsString(curReps)) {
+    repsEl.value = '60s';
+  } else if (nextType !== 'timed' && isTimeRepsString(curReps)) {
+    repsEl.value = '8-10';
+  }
+}
+
+function openExerciseModal(mode, exId = null, prefillName = '') {
+  exEditCtx = { mode, exId, items: buildExercisePickerCatalog(), nameTouched: Boolean(prefillName) };
+  const isSwap = mode === 'swap';
+  const dayIdx = state.activeWorkout ? state.activeWorkout.dayIdx : state.currentDayIdx;
+  const currentEx = isSwap ? getSessionExercises(dayIdx).find(e => e.id === exId) : null;
+
+  document.getElementById('exEditModalTitle').textContent = isSwap ? 'Übung tauschen / bearbeiten' : 'Übung hinzufügen';
+  document.getElementById('exEditConfirmBtn').textContent = isSwap ? '✓ Übernehmen' : '✓ Übung hinzufügen';
+  document.getElementById('exEditRemoveBtn').style.display = isSwap ? 'block' : 'none';
+  document.getElementById('exEditPersistPlan').checked = false;
+
+  const quickAltEl = document.getElementById('exEditQuickAlt');
+  if (isSwap && currentEx && currentEx.alt) {
+    quickAltEl.style.display = 'block';
+    quickAltEl.innerHTML = `<div style="font-size:12px; color:var(--text-faint); margin-bottom:6px;">Empfohlene Alternative aus dem Plan:</div>
+      <button class="alt-chip" onclick="applyQuickAlt(${escHtml(JSON.stringify(currentEx.alt))})">⇄ ${escHtml(currentEx.alt)}</button>`;
+  } else {
+    quickAltEl.style.display = 'none';
+    quickAltEl.innerHTML = '';
+  }
+
+  document.getElementById('exEditSearch').value = prefillName || '';
+  document.getElementById('exEditName').value = prefillName || (currentEx ? currentEx.name : '');
+  document.getElementById('exEditSets').value = currentEx ? exSetCount(currentEx) : 3;
+  document.getElementById('exEditReps').value = currentEx ? (currentEx.reps || '8-10') : '8-10';
+  document.getElementById('exEditRest').value = currentEx ? (currentEx.rest ?? 90) : 90;
+  document.getElementById('exEditType').value = currentEx ? uiTypeFromExercise(currentEx) : 'strength';
+  const grpSel = document.getElementById('exEditGroup');
+  if (grpSel) {
+    const curGrp = currentEx && currentEx.group ? String(currentEx.group) : '';
+    if (curGrp && !Array.from(grpSel.options).some(o => o.value === curGrp)) {
+      const opt = document.createElement('option');
+      opt.value = curGrp;
+      opt.textContent = `Supersatz ${curGrp}`;
+      grpSel.appendChild(opt);
+    }
+    grpSel.value = curGrp;
+  }
+
+  if (prefillName) {
+    const preHit = findPickerItemByName(prefillName);
+    if (preHit) syncModalTypeAndReps(uiTypeFromExercise(preHit), preHit.reps);
+  }
+
+  renderExercisePicker();
+  document.getElementById('exerciseEditModal').classList.add('active');
+}
+
+function applyQuickAlt(name) {
+  document.getElementById('exEditName').value = name;
+  document.getElementById('exEditSearch').value = name;
+  exEditCtx.nameTouched = true;
+  const hit = findPickerItemByName(name);
+  if (hit) syncModalTypeAndReps(uiTypeFromExercise(hit), hit.reps);
+  renderExercisePicker();
+}
+
+function closeExerciseModal() {
+  document.getElementById('exerciseEditModal').classList.remove('active');
+}
+
+function renderExercisePicker() {
+  const q = String(document.getElementById('exEditSearch').value || '').trim().toLocaleLowerCase('de');
+  const matches = q
+    ? exEditCtx.items.filter(it =>
+        it.name.toLocaleLowerCase('de').includes(q) ||
+        (it.group || '').toLocaleLowerCase('de').includes(q) ||
+        (it.aliases || []).some(a => a.includes(q))
+      )
+    : exEditCtx.items;
+  const list = document.getElementById('exPickList');
+  if (!matches.length) {
+    list.innerHTML = `<div style="padding:10px 12px; font-size:13px; color:var(--text-faint);">Kein Treffer – einfach unten als eigene Übung eingeben.</div>`;
+    return;
+  }
+  exEditCtx.filtered = matches.slice(0, 30);
+  list.innerHTML = exEditCtx.filtered.map((it, i) => `
+    <div class="ex-pick-item" onclick="selectCatalogExercise(${i})">
+      <span>${escHtml(it.name)}</span>
+      <span class="ex-pick-meta">${it.group ? escHtml(it.group) : ''}${it.garmin ? ' · Garmin ✓' : ''}</span>
+    </div>
+  `).join('');
+}
+
+function selectCatalogExercise(i) {
+  const it = exEditCtx.filtered && exEditCtx.filtered[i];
+  if (!it) return;
+  document.getElementById('exEditName').value = it.name;
+  exEditCtx.nameTouched = true;
+  syncModalTypeAndReps(uiTypeFromExercise(it), it.reps);
+  if (exEditCtx.mode === 'add') {
+    document.getElementById('exEditSets').value = it.sets || 3;
+    document.getElementById('exEditReps').value = it.reps || '8-10';
+    document.getElementById('exEditRest').value = it.rest ?? 90;
+  }
+}
+
+let customExSeq = 0;
+function makeCustomExerciseId(name) {
+  const base = slugify(name).slice(0, 20) || 'ex';
+  return `cx_${base}_${Date.now().toString(36).slice(-4)}${(++customExSeq).toString(36)}`;
+}
+
+function confirmExerciseEdit() {
+  const nameFieldVal = sanitizeText(document.getElementById('exEditName').value || '').trim();
+  const searchFieldVal = sanitizeText(document.getElementById('exEditSearch').value || '').trim();
+  const rawName = (!exEditCtx.nameTouched && searchFieldVal) ? searchFieldVal : (nameFieldVal || searchFieldVal);
+  if (!rawName) { showToast('Bitte einen Übungsnamen eingeben.', true); return; }
+  const setCount = Math.max(1, Math.min(20, parseInt(document.getElementById('exEditSets').value, 10) || 3));
+  const reps = sanitizeText(document.getElementById('exEditReps').value || '8-10').trim() || '8-10';
+  const rest = Math.max(0, Math.min(600, parseInt(document.getElementById('exEditRest').value, 10) || 0));
+  const uiType = document.getElementById('exEditType').value;
+  const { type, metrics } = metricsForUiType(uiType);
+  const groupVal = String(document.getElementById('exEditGroup')?.value || '').trim() || null;
+  const persistPlan = document.getElementById('exEditPersistPlan').checked;
+
+  ensureActiveWorkout();
+  commitSetInputs();
+  const aw = state.activeWorkout;
+  const planDay = getDay(aw.dayIdx);
+  const catalogHit = findPickerItemByName(rawName);
+
+  if (exEditCtx.mode === 'swap') {
+    const idx = aw.exercises.findIndex(e => e.id === exEditCtx.exId);
+    if (idx < 0) { closeExerciseModal(); return; }
+    const oldEx = aw.exercises[idx];
+    const sameName = String(oldEx.name || '').trim().toLocaleLowerCase('de') === rawName.toLocaleLowerCase('de');
+    const sameType = uiTypeFromExercise(oldEx) === uiType;
+    const hasDoneSets = Array.isArray(oldEx.sets) && oldEx.sets.some(s => s.done);
+    if (!sameName && hasDoneSets && !confirm(`„${oldEx.name}“ hat bereits abgehakte Sätze. Wirklich durch „${rawName}“ ersetzen?`)) {
+      return;
+    }
+
+    const newId = sameName ? oldEx.id : makeCustomExerciseId(rawName);
+    let nextSets = setCount;
+    if (sameName && sameType && Array.isArray(oldEx.sets)) {
+      const baseSets = oldEx.sets.slice(0, setCount).map(s => ({ ...s }));
+      const tpl = { type, metrics };
+      while (baseSets.length < setCount) baseSets.push(emptySet(tpl));
+      nextSets = baseSets;
+    }
+    const sourcePlanExId = oldEx.sourcePlanExId || oldEx.id;
+    const updated = snapshotExercise({
+      id: newId,
+      sourcePlanExId,
+      name: rawName,
+      type,
+      metrics,
+      reps,
+      rpe: oldEx.rpe || '8',
+      rest,
+      cues: sameName ? (oldEx.cues || catalogHit?.cues || '') : (catalogHit?.cues || ''),
+      alt: !sameName ? oldEx.name : (oldEx.alt || ''),
+      target: uiType === 'timed' ? `${reps} halten` : '',
+      group: groupVal,
+      sets: nextSets,
+      swappedFrom: sameName ? (oldEx.swappedFrom || null) : (oldEx.swappedFrom || oldEx.name),
+      addedInSession: oldEx.addedInSession
+    });
+    aw.exercises[idx] = updated;
+    if (timerExId === oldEx.id) timerExId = newId;
+    if (persistPlan && planDay && Array.isArray(planDay.exercises)) {
+      const pIdx = planDay.exercises.findIndex(e => e.id === sourcePlanExId || e.id === oldEx.id);
+      const planEntry = {
+        id: newId, name: rawName, type, metrics, sets: setCount, reps, rpe: updated.rpe, rest,
+        cues: updated.cues, alt: updated.alt, ...(updated.group ? { group: updated.group } : {}),
+        ...(updated.target ? { target: updated.target } : {})
+      };
+      if (pIdx >= 0) {
+        planDay.exercises[pIdx] = planEntry;
+        updated.sourcePlanExId = newId;
+      }
+    }
+    openExercises.delete(oldEx.id);
+    openExercises.add(updated.group ? unitExIds(newId)[0] : newId);
+    saveState();
+    closeExerciseModal();
+    renderTraining();
+    showToast(persistPlan ? `✓ Getauscht & im Plan gespeichert: ${rawName}` : (sameName ? `✓ Aktualisiert: ${rawName}` : `✓ Getauscht zu ${rawName}`));
+  } else {
+    const newId = makeCustomExerciseId(rawName);
+    const added = snapshotExercise({
+      id: newId,
+      sourcePlanExId: newId,
+      name: rawName,
+      type,
+      metrics,
+      reps,
+      rpe: '8',
+      rest,
+      cues: catalogHit?.cues || '',
+      alt: '',
+      target: uiType === 'timed' ? `${reps} halten` : '',
+      group: groupVal,
+      sets: setCount,
+      addedInSession: true
+    });
+    aw.exercises.push(added);
+    if (persistPlan && planDay && Array.isArray(planDay.exercises)) {
+      planDay.exercises.push({
+        id: newId, name: rawName, type, metrics, sets: setCount, reps, rpe: '8', rest,
+        cues: added.cues, alt: '', ...(added.group ? { group: added.group } : {}),
+        ...(added.target ? { target: added.target } : {})
+      });
+    }
+    openExercises.add(added.group ? unitExIds(newId)[0] : newId);
+    saveState();
+    closeExerciseModal();
+    renderTraining();
+    showToast(persistPlan ? `✓ Hinzugefügt & im Plan gespeichert: ${rawName}` : `✓ Übung hinzugefügt: ${rawName}`);
+  }
+}
+
+function moveExercise(exId, dir) {
+  ensureActiveWorkout();
+  commitSetInputs();
+  const aw = state.activeWorkout;
+  const idx = aw.exercises.findIndex(e => e.id === exId);
+  const targetIdx = idx + dir;
+  if (idx < 0 || targetIdx < 0 || targetIdx >= aw.exercises.length) return;
+  const [moved] = aw.exercises.splice(idx, 1);
+  aw.exercises.splice(targetIdx, 0, moved);
+  openExercises.add(moved.group ? unitExIds(moved.id)[0] : moved.id);
+  saveState();
+  renderTraining();
+}
+
+function removeCurrentEditExercise() {
+  if (exEditCtx.mode !== 'swap' || !exEditCtx.exId) return;
+  ensureActiveWorkout();
+  commitSetInputs();
+  const aw = state.activeWorkout;
+  if (aw.exercises.length <= 1) {
+    showToast('Mindestens eine Übung muss im Training bleiben.', true);
+    return;
+  }
+  const idx = aw.exercises.findIndex(e => e.id === exEditCtx.exId);
+  if (idx < 0) return;
+  const ex = aw.exercises[idx];
+  const hasDone = (ex.sets || []).some(s => s.done);
+  if (hasDone && !confirm(`„${ex.name}“ hat bereits abgehakte Sätze. Wirklich entfernen?`)) return;
+  const persistPlan = document.getElementById('exEditPersistPlan').checked;
+  aw.exercises.splice(idx, 1);
+  if (timerExId === ex.id) stopTimer();
+  if (persistPlan) {
+    const planDay = getDay(aw.dayIdx);
+    if (planDay && Array.isArray(planDay.exercises)) {
+      const targetId = ex.sourcePlanExId || ex.id;
+      const pIdx = planDay.exercises.findIndex(e => e.id === targetId || e.id === ex.id);
+      if (pIdx >= 0) planDay.exercises.splice(pIdx, 1);
+    }
+  }
+  openExercises.delete(ex.id);
+  saveState();
+  closeExerciseModal();
+  renderTraining();
+  showToast(`„${ex.name}“ entfernt`);
 }
 
 function updateExerciseStatus(exId) {
   const ex = state.activeWorkout?.exercises.find(e => e.id === exId);
   if (!ex) return;
-  const exDef = getExerciseDef(exId);
-  const total = exDef ? exDef.sets : ex.sets.length;
+  const total = ex.sets.length;
   const done = ex.sets.filter(s => s.done).length;
-  const allDone = done === total;
+  const allDone = done === total && total > 0;
   const badge = document.getElementById('exStatus-' + exId);
   if (badge) {
     badge.textContent = allDone ? '✓' : `${done}/${total}`;
     badge.classList.toggle('done', allDone);
   }
-  if (exDef && exDef.group) updateSupersetStatus(exDef.group);
+  if (ex.group) updateSupersetStatus(ex.group);
 }
 function updateSupersetStatus(group) {
   if (!state.activeWorkout) return;
-  const day = getDay(state.activeWorkout.dayIdx);
-  if (!day) return;
-  const members = day.exercises.filter(e => e.group === group);
+  const members = state.activeWorkout.exercises.filter(e => e.group === group);
   if (members.length < 2) return;
   let done = 0, total = 0;
   members.forEach(m => {
-    total += m.sets;
-    const aw = state.activeWorkout.exercises.find(e => e.id === m.id);
-    if (aw) done += aw.sets.filter(s => s.done).length;
+    total += m.sets.length;
+    done += m.sets.filter(s => s.done).length;
   });
   const badge = document.getElementById('ssStatus-' + members[0].id);
   if (badge) {
-    const all = done === total;
+    const all = done === total && total > 0;
     badge.textContent = all ? '✓' : `${done}/${total}`;
     badge.classList.toggle('done', all);
   }
@@ -3405,8 +4300,10 @@ function updateSupersetStatus(group) {
 
 function toggleSet(exId, setIdx, rest) {
   ensureActiveWorkout();
+  blurActiveSetInput();
+  commitSetInputs();
   const ex = state.activeWorkout.exercises.find(e => e.id === exId);
-  if (!ex) return;
+  if (!ex || !ex.sets || !ex.sets[setIdx]) return;
   const curDay = getDay(state.activeWorkout.dayIdx);
   const isWod = curDay && curDay.format && curDay.format !== 'standard';
 
@@ -3433,7 +4330,7 @@ function toggleSet(exId, setIdx, rest) {
       const j = fUnit ? nextOpenUnitIdx(fUnits, fPlan, fUnits.indexOf(fUnit) + 1) : -1;
       if (j !== -1) openExercises.add(fUnits[j].items[0].id);
     } else {
-      openExercises.add(exId);                                 // Korrektur: aufgeklappt lassen
+      openExercises.add(unitExIds(exId)[0]);                   // Korrektur: aufgeklappt lassen
     }
     renderTraining();
     if (nowDone) scrollToActive();
@@ -3444,6 +4341,8 @@ function toggleSet(exId, setIdx, rest) {
     if (check) {
       check.classList.toggle('checked', s.done);
       check.textContent = s.done ? '✓' : '';
+      check.setAttribute('aria-pressed', s.done ? 'true' : 'false');
+      check.setAttribute('aria-label', `Satz ${setIdx + 1} ${s.done ? 'als offen markieren' : 'abhaken'}`);
     }
     updateExerciseStatus(exId);
   }
@@ -3633,6 +4532,7 @@ function exitWodFocus() {
   wodFocus.active = false;
   document.getElementById('wodFocus').classList.remove('active');
   releaseWakeLock();
+  if (commitSetInputs()) saveState();
   renderTraining();
 }
 function finishFocus() {
@@ -3642,6 +4542,7 @@ function finishFocus() {
   wodFocus.active = false;
   document.getElementById('wodFocus').classList.remove('active');
   releaseWakeLock();
+  if (commitSetInputs()) saveState();
   renderTraining();
   showToast("✓ WOD geschafft – Ergebnis übernommen");
 }
@@ -3803,56 +4704,6 @@ function captureWodResult(day) {
 
 /* ----- NOTIZEN ----- */
 let pendingNoteExId = null;
-/* ----- Scheiben- & Aufwärmrechner ----- */
-const PLATES = [25, 20, 15, 10, 5, 2.5, 1.25]; // kg, Standard-Studio-Satz
-function calcPlates(target, bar) {
-  if (target <= bar) return { perSide: [], achieved: bar, rest: 0 };
-  let side = (target - bar) / 2, used = [], sum = 0;
-  for (const p of PLATES) {
-    while (side - (sum + p) > -0.001 && sum + p <= side + 0.001) { used.push(p); sum += p; }
-  }
-  return { perSide: used, achieved: bar + sum * 2, rest: +(target - (bar + sum * 2)).toFixed(2) };
-}
-function openPlateCalc(exId) {
-  // Vorbefüllung: eingetragenes Gewicht des ersten Satzes, sonst letzter Wert aus der Historie
-  let pre = '';
-  const aw = state.activeWorkout;
-  const ex = aw && aw.exercises.find(e => e.id === exId);
-  if (ex) { const s0 = (ex.sets || []).find(s => s.w !== '' && s.w != null); if (s0) pre = s0.w; }
-  if (pre === '' && ex) {
-    const day = getDay(aw.dayIdx);
-    const { lastEx } = exSetsState(day.exercises.find(e => e.id === exId) || { id: exId }, day);
-    if (lastEx && lastEx.sets && lastEx.sets.length) pre = lastEx.sets[0].w ?? '';
-  }
-  document.getElementById('plateTarget').value = pre;
-  document.getElementById('plateModal').classList.add('open');
-  renderPlateCalc();
-}
-function closePlateCalc() { document.getElementById('plateModal').classList.remove('open'); }
-function renderPlateCalc() {
-  const t = parseFloat(document.getElementById('plateTarget').value) || 0;
-  const bar = parseFloat(document.getElementById('plateBar').value) || 0;
-  const res = document.getElementById('plateResult');
-  const wu = document.getElementById('warmupResult');
-  if (t <= 0) { res.innerHTML = ''; wu.innerHTML = ''; return; }
-  const c = calcPlates(t, bar);
-  const chips = c.perSide.length
-    ? c.perSide.map(p => `<span style="display:inline-block; background:var(--bg-inset); border:1px solid var(--border); border-radius:8px; padding:4px 9px; margin:2px; font-family:'JetBrains Mono'; font-size:14px;">${p}</span>`).join('')
-    : '<span style="color:var(--text-dim);">keine Scheiben nötig</span>';
-  res.innerHTML =
-    `<div style="font-size:13px; color:var(--text-dim); margin-bottom:5px;">Pro Seite:</div>${chips}`
-    + (Math.abs(c.rest) > 0.01
-       ? `<div style="font-size:13px; color:var(--warning, #e8b34b); margin-top:7px;"><svg class="ic"><use href="#ic-warning"/></svg> ${t} kg nicht exakt stapelbar – nächstmöglich: <b>${c.achieved} kg</b></div>`
-       : `<div style="font-size:13px; color:var(--success); margin-top:7px;">= ${c.achieved} kg gesamt</div>`);
-  // Aufwärmrampe (klassisch 40/60/80 % des Arbeitsgewichts, auf 2,5 kg gerundet, min. Stange)
-  const rnd = v => Math.max(bar, Math.round(v / 2.5) * 2.5);
-  wu.innerHTML =
-    `<div style="font-size:13px; color:var(--text-dim); margin-bottom:5px;">Aufwärm-Vorschlag:</div>
-     <div style="font-family:'JetBrains Mono'; font-size:14px; line-height:1.9;">
-       ${rnd(t*0.4)} kg × 10 &nbsp;·&nbsp; ${rnd(t*0.6)} kg × 5 &nbsp;·&nbsp; ${rnd(t*0.8)} kg × 3
-     </div>`;
-}
-
 function openNotesModal(exId) {
   pendingNoteExId = exId;
   document.getElementById('noteTitle').textContent = getExerciseName(exId, 'Notiz');
@@ -3866,12 +4717,13 @@ function closeNotesModal() {
 }
 function saveNote() {
   if (!pendingNoteExId) return;
+  commitSetInputs();
   const txt = document.getElementById('noteText').value.trim();
   if (txt) state.notes[pendingNoteExId] = txt;
   else delete state.notes[pendingNoteExId];
   saveState();
   // Re-render nur die betroffene Übung wäre komplex → öffne sie und render neu mit erhaltenem Open-State
-  openExercises.add(pendingNoteExId);
+  openExercises.add(unitExIds(pendingNoteExId)[0]);
   closeNotesModal();
   renderTraining();
   showToast("Notiz gespeichert");
@@ -3889,10 +4741,7 @@ function resumeWorkout(idx) {
   state.activeWorkout = {
     planId: r.planId, dayIdx: r.dayIdx, dayCode: r.dayCode, dayName: r.dayName,
     started: Date.now(),
-    exercises: (r.exercises || []).map(ex => ({
-      id: ex.id, name: ex.name, keys: ex.keys,
-      sets: (ex.sets || []).map(s => ({ ...s }))
-    }))
+    exercises: (r.exercises || []).map(ex => snapshotExercise(ex))
   };
   state.currentDayIdx = r.dayIdx;
   state.workoutHistory.splice(idx, 1); // alten Teil-Eintrag entfernen (Abschluss erzeugt neuen)
@@ -3916,6 +4765,8 @@ function abortWorkout() {
 
 document.getElementById('finishWorkoutBtn').onclick = () => {
   if (!state.activeWorkout) return;
+  blurActiveSetInput();
+  if (commitSetInputs()) saveState();
   const aw = state.activeWorkout;
   const completed = {
     date: todayStr(),
@@ -3957,10 +4808,7 @@ document.getElementById('finishWorkoutBtn').onclick = () => {
       completed.incomplete = true;
       completed.resume = {
         planId: aw.planId, dayIdx: aw.dayIdx, dayCode: aw.dayCode, dayName: aw.dayName,
-        exercises: aw.exercises.map(ex => ({
-          id: ex.id, name: ex.name, keys: ex.keys,
-          sets: (ex.sets || []).map(s => ({ ...s }))
-        }))
+        exercises: aw.exercises.map(ex => snapshotExercise(ex))
       };
     }
   }
@@ -4011,7 +4859,25 @@ function openSettings() {
   document.getElementById('settingsOwner').textContent = p.name || 'nicht gesetzt';
   document.getElementById('targetPreview').textContent =
     `Aktuell: ${state.targets.kcal} kcal · ${state.targets.protein}P / ${state.targets.fat}F / ${state.targets.carbs}C`;
+  // Garmin Sync
+  const gs = state.settings.garminSync || {};
+  const urlEl = document.getElementById('setGarminWorkerUrl');
+  const tokEl = document.getElementById('setGarminWorkerToken');
+  const modeEl = document.getElementById('setGarminScheduleMode');
+  const updEl = document.getElementById('setGarminUpdateExisting');
+  const cardioEl = document.getElementById('setGarminIncludeCardio');
+  const stEl = document.getElementById('garminSettingsStatus');
+  if (urlEl) urlEl.value = gs.workerUrl || '';
+  if (tokEl) tokEl.value = gs.token || '';
+  if (modeEl) modeEl.value = gs.scheduleMode || (gs.autoScheduleToday === false ? 'none' : 'today');
+  if (updEl) updEl.checked = gs.updateExisting !== false;
+  if (cardioEl) cardioEl.checked = gs.includeCardio === true;
+  if (stEl) stEl.textContent = gs.lastSync ? `Letzter Sync: ${new Date(gs.lastSync).toLocaleString('de-DE')}` : '';
+  const workerDetails = document.getElementById('garminWorkerDetails');
+  if (workerDetails) workerDetails.open = !(gs.workerUrl && gs.token);
+  renderGarminLoginState(gs.connected ? 'connected' : 'disconnected');
   document.getElementById('settingsModal').classList.add('active');
+  refreshGarminConnectionStatus();
 }
 function closeSettings() {
   document.getElementById('settingsModal').classList.remove('active');
@@ -5348,9 +6214,98 @@ function clearTodayNutrition() {
 
 /* Food modal */
 let pendingFood = null;
+let blsFoods = null;
+let blsLoadPromise = null;
+let blsResultsCurrent = [];
+
+function normalizeFoodQuery(s) {
+  return String(s || '')
+    .toLocaleLowerCase('de')
+    .replace(/brokkoli/g, 'broccoli')
+    .replace(/jogurt/g, 'joghurt')
+    .replace(/haferflocken/g, 'hafer flocken')
+    .replace(/hähnchenbrust/g, 'hähnchen brust')
+    .replace(/putenbrust/g, 'pute brust')
+    .replace(/kartoffeln\b/g, 'kartoffel')
+    .replace(/[,;()[\]/–—-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function ensureBlsFoodsLoaded() {
+  if (blsFoods) return Promise.resolve(blsFoods);
+  if (blsLoadPromise) return blsLoadPromise;
+  blsLoadPromise = fetch('./foods-bls.json')
+    .then(r => (r.ok ? r.json() : null))
+    .then(data => {
+      const rawItems = Array.isArray(data?.items) ? data.items : [];
+      blsFoods = rawItems.map(row => ({
+        name: row[0],
+        norm: normalizeFoodQuery(row[0]),
+        kcal: row[1],
+        p: row[2],
+        f: row[3],
+        c: row[4]
+      }));
+      if (document.getElementById('foodModal')?.classList.contains('active')) renderFoodList();
+      return blsFoods;
+    })
+    .catch(() => { blsLoadPromise = null; return []; });
+  return blsLoadPromise;
+}
+
+function searchBlsFoods(rawQuery, existingNames, limit = 15) {
+  if (!blsFoods || !blsFoods.length) return [];
+  const qNorm = normalizeFoodQuery(rawQuery);
+  if (qNorm.length < 2) return [];
+  const altNorm = qNorm.replace(/\b(?:spaghetti|nudeln|pasta|penne|fusilli|makkaroni|tagliatelle)\b/g, 'teigwaren');
+  const queryVariants = altNorm !== qNorm ? [qNorm, altNorm] : [qNorm];
+  const scored = [];
+  for (let i = 0; i < blsFoods.length; i++) {
+    const it = blsFoods[i];
+    if (existingNames && existingNames.has(it.name.toLowerCase())) continue;
+    let bestScore = -Infinity;
+    for (let v = 0; v < queryVariants.length; v++) {
+      const qv = queryVariants[v];
+      const tokens = qv.split(' ').filter(Boolean);
+      if (!tokens.length) continue;
+      let ok = true;
+      for (let t = 0; t < tokens.length; t++) {
+        if (!it.norm.includes(tokens[t])) { ok = false; break; }
+      }
+      if (!ok) continue;
+      let score = v === 0 ? 0 : -5;
+      if (it.norm === qv) score += 120;
+      else if (it.norm.startsWith(qv)) score += 50;
+      else if (it.norm.startsWith(tokens[0])) score += 25;
+      if (/\b(?:roh|frisch|natur|ungekocht)\b/.test(it.norm)) score += 8;
+      score -= it.name.length * 0.2;
+      if (score > bestScore) bestScore = score;
+    }
+    if (bestScore > -Infinity) scored.push({ it, score: bestScore });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, limit).map(x => ({
+    name: x.it.name,
+    kcal: x.it.kcal,
+    p: x.it.p,
+    f: x.it.f,
+    c: x.it.c,
+    source: 'BLS 4.0'
+  }));
+}
+
+function selectBlsFood(i) {
+  const food = blsResultsCurrent[i];
+  if (!food) return;
+  closeFoodModal();
+  openPortion(food);
+}
+
 function openFoodModal() {
   document.getElementById('foodModal').classList.add('active');
   document.getElementById('foodSearch').value = '';
+  ensureBlsFoodsLoaded();
   renderFoodList();
 }
 function closeFoodModal() {
@@ -5426,27 +6381,34 @@ let onlineLoading = false;
 let onlineQuery = '';
 let onlineError = false;
 let foodSearchTimer = null;
+let foodSearchAbort = null;
 
 function onFoodSearchInput() {
   renderFoodList(); // lokale Treffer sofort
   const q = document.getElementById('foodSearch').value.trim();
   clearTimeout(foodSearchTimer);
+  if (foodSearchAbort) { foodSearchAbort.abort(); foodSearchAbort = null; }
   onlineError = false;
   if (q.length < 3) { onlineLoading = false; onlineQuery = ''; onlineResultsCurrent = []; renderFoodList(); return; }
   if (onlineCache[q]) { onlineResultsCurrent = onlineCache[q]; onlineLoading = false; onlineQuery = q; renderFoodList(); return; }
   onlineLoading = true; onlineQuery = q; onlineResultsCurrent = [];
   renderFoodList(); // Spinner zeigen
   foodSearchTimer = setTimeout(async () => {
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    foodSearchAbort = controller;
     try {
-      const results = await searchFoodOnline(q);
+      const results = await searchFoodOnline(q, controller ? controller.signal : undefined);
       onlineCache[q] = results;
       if (document.getElementById('foodSearch').value.trim() === q) {
         onlineResultsCurrent = results; onlineLoading = false; onlineQuery = q; renderFoodList();
       }
     } catch (e) {
+      if (e && e.name === 'AbortError') return;
       if (document.getElementById('foodSearch').value.trim() === q) {
         onlineResultsCurrent = []; onlineLoading = false; onlineError = true; onlineQuery = q; renderFoodList();
       }
+    } finally {
+      if (foodSearchAbort === controller) foodSearchAbort = null;
     }
   }, 450);
 }
@@ -5494,9 +6456,20 @@ function renderFoodList() {
     }
   }
   html += filtered.map(({f, i}) => foodRow(f, `selectFoodByIndex(${i})`, custActions(f))).join('');
-  // Online-Sektion (Open Food Facts Namenssuche)
+  // Grundzutaten-Sektion (Bundeslebensmittelschlüssel BLS 4.0, offline, ~7.140 Lebensmittel)
+  if (raw.length >= 2) {
+    const existingNames = new Set(filtered.map(({ f }) => f.name.toLowerCase()));
+    blsResultsCurrent = searchBlsFoods(raw, existingNames, 15);
+    if (blsResultsCurrent.length) {
+      html += '<div class="food-recent-label">Grundzutaten (BLS 4.0 · offline)</div>';
+      html += blsResultsCurrent.map((f, i) => foodRow(f, `selectBlsFood(${i})`, '')).join('');
+    }
+  } else {
+    blsResultsCurrent = [];
+  }
+  // Online-Sektion (Open Food Facts Markenprodukte, DE bevorzugt)
   if (raw.length >= 3) {
-    html += '<div class="food-recent-label"><svg class="ic"><use href="#ic-online"/></svg> Mehr aus Open Food Facts</div>';
+    html += '<div class="food-recent-label"><svg class="ic"><use href="#ic-online"/></svg> Markenprodukte (Open Food Facts)</div>';
     if (onlineLoading && onlineQuery === raw) {
       html += '<div class="food-loading">Suche läuft…</div>';
     } else if (onlineError && onlineQuery === raw) {
@@ -5763,17 +6736,32 @@ async function onScanSuccess(decodedText) {
 // OFF-Produkt (Barcode- oder Suchergebnis) → einheitliches Food-Objekt (pro 100 g)
 function offProductToFood(p, code) {
   const n = p.nutriments || {};
-  let kcal = n['energy-kcal_100g'];
-  if (kcal == null && n['energy_100g'] != null) kcal = n['energy_100g'] / 4.184;
-  const pp = +((n.proteins_100g || 0));
-  const ff = +((n.fat_100g || 0));
-  const cc = +((n.carbohydrates_100g || 0));
+  const toNum = v => {
+    if (v === null || v === undefined || v === '') return null;
+    const num = Number(v);
+    return Number.isFinite(num) ? num : null;
+  };
+  let kcal = toNum(n['energy-kcal_100g']);
+  if (kcal == null) kcal = toNum(n['energy-kcal']);
+  if (kcal == null) {
+    const kj = toNum(n['energy-kj_100g']) ?? toNum(n['energy_100g']);
+    if (kj != null) kcal = kj / 4.184;
+  }
+  const pp = toNum(n.proteins_100g) || 0;
+  const ff = toNum(n.fat_100g) || 0;
+  const cc = toNum(n.carbohydrates_100g) || 0;
   let kcalDerived = false;
   if ((kcal == null || kcal <= 0) && (pp > 0 || ff > 0 || cc > 0)) {
     kcal = 4 * pp + 9 * ff + 4 * cc;
     kcalDerived = true;
   }
-  const brand = p.brands ? ' (' + p.brands.split(',')[0].trim() + ')' : '';
+  let rawBrand = '';
+  if (Array.isArray(p.brands)) {
+    rawBrand = String(p.brands[0] || '').replace(/^[a-z]{2}:/i, '').trim();
+  } else if (typeof p.brands === 'string') {
+    rawBrand = p.brands.split(',')[0].trim();
+  }
+  const brand = rawBrand ? ' (' + rawBrand + ')' : '';
   const name = (p.product_name_de || p.product_name || ('Produkt ' + (code || ''))) + brand;
   let serving = null;
   if (p.serving_quantity != null && !isNaN(parseFloat(p.serving_quantity))) {
@@ -5796,44 +6784,128 @@ function offProductToFood(p, code) {
   return food;
 }
 
-async function lookupBarcode(ean) {
-  const url = `https://world.openfoodfacts.org/api/v2/product/${ean}.json?fields=product_name,product_name_de,brands,nutriments,image_small_url,image_front_small_url,serving_size,serving_quantity`;
-  const res = await fetch(url);
+const offProductCache = {};
+const OFF_PRODUCT_FIELDS = 'code,product_name,product_name_de,brands,nutriments,image_small_url,image_front_small_url,serving_size,serving_quantity';
+
+async function fetchOffProductRaw(ean, signal) {
+  const key = String(ean || '').trim();
+  if (!key) return null;
+  if (Object.prototype.hasOwnProperty.call(offProductCache, key)) return offProductCache[key];
+  const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(key)}.json?fields=${OFF_PRODUCT_FIELDS}`;
+  const res = await fetch(url, signal ? { signal } : undefined);
   if (!res.ok) return null;
   const data = await res.json();
-  if (data.status !== 1 || !data.product) return null;
-  return offProductToFood(data.product, ean);
+  const product = (data && data.status === 1 && data.product) ? data.product : null;
+  offProductCache[key] = product;
+  return product;
 }
 
-// Volltext-Namenssuche über Open Food Facts — zwei Quellen mit Fallback (eine API allein ist unzuverlässig)
-async function offSearchLegacy(q) {
-  const fields = 'code,product_name,product_name_de,brands,nutriments,image_small_url,image_front_small_url,serving_size,serving_quantity';
-  const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=20&fields=${fields}`;
-  const res = await fetch(url);
+async function lookupBarcode(ean) {
+  const product = await fetchOffProductRaw(ean);
+  if (!product) return null;
+  return offProductToFood(product, ean);
+}
+
+// Volltext-Namenssuche über Open Food Facts:
+// Primär Search-a-licious (search.openfoodfacts.org, langs=de + beliebteste DE-Treffer zuerst,
+// globaler Fallback) + parallele Nährwert-Hydrierung über /api/v2/product/, da SAL keine nutriments indiziert.
+async function offSearchSAL(q, signal) {
+  const fields = 'code,product_name,product_name_de,brands,image_url,image_small_url,image_front_small_url,states';
+  const fetchSal = async (queryText) => {
+    const url = `https://search.openfoodfacts.org/search?q=${encodeURIComponent(queryText)}&langs=de&sort_by=-unique_scans_n&page_size=20&fields=${fields}`;
+    const res = await fetch(url, signal ? { signal } : undefined);
+    if (!res.ok) return { ok: false, products: [] };
+    const data = await res.json();
+    return { ok: true, products: data.hits || data.products || [] };
+  };
+  const deRes = await fetchSal(`${q} countries:"en:germany"`);
+  if (deRes.ok && deRes.products.length >= 3) return deRes;
+  const globalRes = await fetchSal(q);
+  if (globalRes.ok) {
+    if (deRes.ok && deRes.products.length) {
+      const seen = new Set(deRes.products.map(p => p.code));
+      return { ok: true, products: [...deRes.products, ...globalRes.products.filter(p => !seen.has(p.code))] };
+    }
+    return globalRes;
+  }
+  return deRes;
+}
+async function offSearchLegacy(q, signal) {
+  const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=20&fields=${OFF_PRODUCT_FIELDS}`;
+  const res = await fetch(url, signal ? { signal } : undefined);
   if (!res.ok) return { ok: false, products: [] };
   const data = await res.json();
   return { ok: true, products: data.products || [] };
 }
-async function offSearchSAL(q) {
-  const url = `https://search.openfoodfacts.org/search?q=${encodeURIComponent(q)}&page_size=20&fields=code,product_name,product_name_de,brands,nutriments,image_url,image_small_url,serving_size,serving_quantity`;
-  const res = await fetch(url);
-  if (!res.ok) return { ok: false, products: [] };
-  const data = await res.json();
-  return { ok: true, products: data.hits || data.products || [] };
+async function hydrateOffHits(hits, seenBarcodes, signal) {
+  const deduped = [];
+  const localSeen = new Set(seenBarcodes);
+  for (const h of hits) {
+    const code = String(h && h.code || '').trim();
+    if (!code || localSeen.has(code)) continue;
+    localSeen.add(code);
+    deduped.push(h);
+  }
+  // Treffer mit vollständigen Nährwerten zuerst laden
+  deduped.sort((a, b) => {
+    const aHas = Array.isArray(a.states) && a.states.includes('en:nutrition-facts-completed') ? 1 : 0;
+    const bHas = Array.isArray(b.states) && b.states.includes('en:nutrition-facts-completed') ? 1 : 0;
+    return bHas - aHas;
+  });
+  const candidates = deduped.slice(0, 12);
+  const hydrated = new Array(candidates.length).fill(null);
+  let cursor = 0;
+  const concurrency = Math.min(6, candidates.length);
+  await Promise.all(Array.from({ length: concurrency }, async () => {
+    while (cursor < candidates.length) {
+      if (signal && signal.aborted) return;
+      const idx = cursor++;
+      const hit = candidates[idx];
+      if (hit.nutriments && Object.keys(hit.nutriments).length > 0) {
+        hydrated[idx] = hit;
+        continue;
+      }
+      try {
+        const detail = await fetchOffProductRaw(hit.code, signal);
+        hydrated[idx] = detail ? { ...hit, ...detail, code: hit.code } : hit;
+      } catch (e) {
+        if (e && e.name === 'AbortError') throw e;
+        hydrated[idx] = hit;
+      }
+    }
+  }));
+  return hydrated.filter(Boolean);
 }
-async function searchFoodOnline(q) {
+async function searchFoodOnline(q, signal) {
   let products = [], anyOk = false;
-  try { const r = await offSearchLegacy(q); if (r.ok) { anyOk = true; products = r.products; } } catch (e) {}
-  if (!products.length) {
-    try { const r = await offSearchSAL(q); if (r.ok) { anyOk = true; if (r.products.length) products = r.products; } } catch (e) {}
+  const seen = new Set(state.customFoods.map(f => f.barcode).filter(Boolean));
+  try {
+    const r = await offSearchSAL(q, signal);
+    if (r.ok) {
+      anyOk = true;
+      if (r.products.length) {
+        products = await hydrateOffHits(r.products, seen, signal);
+      }
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw e;
+  }
+  if (!anyOk) {
+    try {
+      const r = await offSearchLegacy(q, signal);
+      if (r.ok) { anyOk = true; products = r.products; }
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw e;
+    }
   }
   if (!anyOk) throw new Error('search unavailable'); // beide Quellen nicht erreichbar → Fehleranzeige
-  const seen = new Set(state.customFoods.map(f => f.barcode).filter(Boolean));
   const out = [];
   for (const p of products) {
-    const food = offProductToFood(p, p.code);
+    let food;
+    try { food = offProductToFood(p, p.code); } catch (_) { continue; }
     if (!food.name || food.kcal <= 0) continue;          // nur brauchbare Treffer
     if (food.barcode && seen.has(food.barcode)) continue; // schon lokal vorhanden
+    seen.add(food.barcode);
     out.push(food);
     if (out.length >= 15) break;
   }
@@ -6005,7 +7077,14 @@ let strengthChartInst = null;
 let cardioChartInst = null;
 
 /* ----- Trainingskalender (Statistik) ----- */
-function escHtml(s) { return (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function escHtml(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 function ratingColor(n) { return ({1:'#e0584f',2:'#e0584f',3:'#e0b84f',4:'#4caf50',5:'#4caf50'})[n] || 'var(--accent)'; }
 function fmtHistSet(s) {
   if (s.w != null && s.r != null) return `${s.w}kg×${s.r}`;
@@ -6069,19 +7148,35 @@ function openDayDetail(ds) {
   const body = sessions.map(({ w, idx }) => {
     const vol = (w.exercises || []).reduce((s, ex) => s + (ex.sets || []).reduce((ss, set) => ss + ((set.w || 0) * (set.r || 0)), 0), 0);
     const exHtml = (w.exercises || []).map(ex =>
-      `<div class="hist-ex">${ex.name} <span class="hist-sets">${(ex.sets || []).map(fmtHistSet).join(' · ')}</span></div>`
+      `<div class="hist-ex">${escHtml(ex.name)} <span class="hist-sets">${(ex.sets || []).map(fmtHistSet).join(' · ')}</span></div>`
     ).join('') || '<div class="hist-ex" style="color:var(--text-faint)">Keine Sätze erfasst</div>';
     const wod = w.result ? `<div class="hist-ex"><svg class="ic"><use href="#ic-flag"/></svg> Ergebnis: <span class="hist-sets">${fmtWodResult(w.result)}</span></div>` : '';
     const r = w.rating || 0;
     const ratingBtns = [1,2,3,4,5].map(n => `<button class="rating-btn ${r === n ? 'active' : ''}" onclick="setSessionRating(${idx},${n})">${n}</button>`).join('');
     const incTag = w.incomplete ? `<span style="color:#e0b84f;font-size:12px;font-weight:400;"> · <svg class="ic"><use href="#ic-warning"/></svg> unvollständig</span>` : '';
+    const g = w.garmin;
+    let garminHtml = '';
+    if (g) {
+      const gParts = [g.source || 'Garmin'];
+      if (g.durationSec) gParts.push(`${Math.round(g.durationSec / 60)} Min`);
+      if (g.avgHR) gParts.push(`Ø ${g.avgHR} bpm${g.maxHR ? ` (Max ${g.maxHR})` : ''}`);
+      if (g.calories) gParts.push(`${g.calories} kcal`);
+      garminHtml = `<div class="garmin-pill">${gParts.map(escHtml).join(' · ')}</div>`;
+    }
     const resumeBtn = (w.incomplete && w.resume) ? `<button class="btn-small" style="width:100%;margin-top:10px;" onclick="resumeWorkout(${idx})"><svg class="ic"><use href="#ic-play"/></svg> Training fortsetzen &amp; abschließen</button>` : '';
+    const hasMissingWeights = (w.exercises || []).some(ex => (ex.sets || []).some(s => s.r != null && (s.w == null || s.w === 0)));
+    const editLabel = hasMissingWeights ? 'Gewichte nachtragen' : 'Sätze bearbeiten';
     return `<div class="hist-session">
-      <div style="font-family:'Sora';font-weight:700;margin-bottom:6px;">${w.dayName || 'Training'}${w.format && w.format !== 'standard' ? ` · ${w.format.toUpperCase()}` : ''}${incTag}</div>
+      <div style="font-family:'Sora';font-weight:700;margin-bottom:6px;">${escHtml(w.dayName || 'Training')}${w.format && w.format !== 'standard' ? ` · ${w.format.toUpperCase()}` : ''}${incTag}</div>
+      ${garminHtml}
       ${exHtml}
       ${wod}
       ${vol > 0 ? `<div class="hist-ex" style="color:var(--accent);">Volumen: ${Math.round(vol)} kg</div>` : ''}
       ${resumeBtn}
+      <div class="hist-edit-actions">
+        <button type="button" class="btn-small btn-ghost" onclick="openHistoryEdit(${idx})"><svg class="ic"><use href="#ic-edit"/></svg> ${editLabel}</button>
+        <button type="button" class="btn-small btn-danger-ghost" onclick="deleteHistorySession(${idx})">Löschen</button>
+      </div>
       <div style="font-size:12px;color:var(--text-faint);margin-top:10px;">Gefühl / Bewertung (1 = schwer, 5 = top)</div>
       <div class="rating-row">${ratingBtns}</div>
       <textarea id="sessNote-${idx}" placeholder="Notiz zu diesem Training…" oninput="setSessionNote(${idx}, this.value)" style="width:100%;min-height:54px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px;color:var(--text);font-family:inherit;box-sizing:border-box;">${escHtml(w.sessionNote)}</textarea>
@@ -6091,6 +7186,149 @@ function openDayDetail(ds) {
   document.getElementById('dayDetailModal').classList.add('active');
 }
 function closeDayDetail() { document.getElementById('dayDetailModal').classList.remove('active'); dayDetailDate = null; }
+
+let editHistoryIdx = null;
+let editHistoryDraft = null;
+
+function openHistoryEdit(idx) {
+  const w = state.workoutHistory[idx];
+  if (!w) return;
+  editHistoryIdx = idx;
+  editHistoryDraft = JSON.parse(JSON.stringify(w.exercises || []));
+  document.getElementById('editHistTitle').textContent = `${w.dayName || 'Training'} · ${fmtDate(w.date)}`;
+  renderHistoryEditBody();
+  document.getElementById('editHistoryModal').classList.add('active');
+}
+
+function closeHistoryEdit() {
+  document.getElementById('editHistoryModal').classList.remove('active');
+  editHistoryIdx = null;
+  editHistoryDraft = null;
+}
+
+function renderHistoryEditBody() {
+  const cont = document.getElementById('editHistBody');
+  if (!cont || !editHistoryDraft) return;
+  if (!editHistoryDraft.length) {
+    cont.innerHTML = '<div class="empty">Keine Übungen in diesem Training.</div>';
+    return;
+  }
+  cont.innerHTML = editHistoryDraft.map((ex, ei) => {
+    const sets = ex.sets || [];
+    const isTimed = sets.length > 0 && sets.every(s => s.time_s != null && s.r == null);
+    const secondLabel = isTimed ? 'Sek.' : 'Wdh.';
+    const rows = sets.map((s, si) => {
+      const wVal = (s.w != null && s.w !== '') ? s.w : '';
+      const v2 = isTimed ? ((s.time_s != null) ? s.time_s : '') : ((s.r != null) ? s.r : '');
+      const f2 = isTimed ? 'time_s' : 'r';
+      return `<div class="hist-edit-row" data-ei="${ei}" data-si="${si}">
+        <div class="set-num">${si + 1}</div>
+        <input type="number" step="0.5" min="0" inputmode="decimal" placeholder="kg" value="${escHtml(wVal)}" data-hfield="w" oninput="updateHistDraft(${ei},${si},'w',this)">
+        <input type="number" step="1" min="0" inputmode="numeric" placeholder="${secondLabel}" value="${escHtml(v2)}" data-hfield="${f2}" oninput="updateHistDraft(${ei},${si},'${f2}',this)">
+      </div>`;
+    }).join('');
+    return `<div class="hist-edit-ex">
+      <div class="hist-edit-head">
+        <div style="font-weight:700; font-size:14.5px; min-width:0; overflow:hidden; text-overflow:ellipsis;">${escHtml(ex.name || ex.id || 'Übung')}</div>
+        <div style="display:flex; gap:6px; flex-shrink:0;">
+          ${sets.length > 1 ? `<button type="button" class="btn-small btn-ghost" style="padding:5px 9px; font-size:12px;" onclick="copyFirstHistWeight(${ei})">↓ alle</button>` : ''}
+          <button type="button" class="btn-small btn-ghost" style="padding:5px 9px; font-size:12px;" onclick="addHistDraftSet(${ei})">+ Satz</button>
+        </div>
+      </div>
+      <div class="hist-edit-row" style="font-size:11px; color:var(--text-faint); margin-bottom:4px;">
+        <div>#</div><div style="text-align:center;">Gewicht (kg)</div><div style="text-align:center;">${secondLabel}</div>
+      </div>
+      ${rows}
+    </div>`;
+  }).join('');
+}
+
+function updateHistDraft(ei, si, field, inputEl) {
+  if (!editHistoryDraft || !editHistoryDraft[ei] || !editHistoryDraft[ei].sets[si]) return;
+  if (inputEl && inputEl.validity && inputEl.validity.badInput) return;
+  const raw = String(inputEl ? inputEl.value : '').trim().replace(',', '.');
+  if (raw === '') {
+    delete editHistoryDraft[ei].sets[si][field];
+    return;
+  }
+  const num = field === 'w' ? parseFloat(raw) : parseInt(raw, 10);
+  if (Number.isFinite(num) && num >= 0) {
+    editHistoryDraft[ei].sets[si][field] = field === 'w' ? Math.round(num * 100) / 100 : num;
+  }
+}
+
+function copyFirstHistWeight(ei) {
+  if (!editHistoryDraft || !editHistoryDraft[ei]) return;
+  const firstInput = document.querySelector(`.hist-edit-row[data-ei="${ei}"][data-si="0"] input[data-hfield="w"]`);
+  if (firstInput) updateHistDraft(ei, 0, 'w', firstInput);
+  const w0 = editHistoryDraft[ei].sets[0]?.w;
+  if (w0 == null || !(w0 > 0)) {
+    showToast('Bitte zuerst ein Gewicht in Satz 1 eintragen.', true);
+    return;
+  }
+  editHistoryDraft[ei].sets.forEach(s => { s.w = w0; });
+  renderHistoryEditBody();
+  showToast(`✓ ${w0} kg für alle ${editHistoryDraft[ei].sets.length} Sätze übernommen`);
+}
+
+function addHistDraftSet(ei) {
+  if (!editHistoryDraft || !editHistoryDraft[ei]) return;
+  const sets = editHistoryDraft[ei].sets;
+  if (sets.length >= 20) return;
+  const prev = sets[sets.length - 1] || {};
+  const next = {};
+  if (prev.w != null) next.w = prev.w;
+  if (prev.r != null) next.r = prev.r;
+  else if (prev.time_s != null) next.time_s = prev.time_s;
+  sets.push(next);
+  renderHistoryEditBody();
+}
+
+function saveHistoryEdit() {
+  if (editHistoryIdx === null || !state.workoutHistory[editHistoryIdx] || !editHistoryDraft) return;
+  // Flush all DOM inputs before saving (same Firefox Android protection)
+  document.querySelectorAll('#editHistBody .hist-edit-row[data-ei][data-si] input[data-hfield]').forEach(inp => {
+    const row = inp.closest('.hist-edit-row');
+    const ei = parseInt(row.dataset.ei, 10);
+    const si = parseInt(row.dataset.si, 10);
+    updateHistDraft(ei, si, inp.dataset.hfield, inp);
+  });
+  const cleaned = editHistoryDraft
+    .map(ex => ({
+      ...ex,
+      sets: (ex.sets || []).filter(s => s.w != null || s.r != null || s.time_s != null)
+    }))
+    .filter(ex => ex.sets.length > 0);
+
+  const w = state.workoutHistory[editHistoryIdx];
+  w.exercises = cleaned;
+  if (w.garmin) {
+    w.garmin.totalSets = cleaned.reduce((sum, ex) => sum + ex.sets.length, 0);
+  }
+  saveState();
+  const ds = w.date;
+  closeHistoryEdit();
+  if (ds) openDayDetail(ds);
+  if (document.querySelector('.view.active')?.id === 'view-progress') renderProgress();
+  if (document.querySelector('.view.active')?.id === 'view-today') renderToday();
+  if (document.querySelector('.view.active')?.id === 'view-training') renderTraining();
+  showToast('✓ Training aktualisiert');
+}
+
+function deleteHistorySession(idx) {
+  const w = state.workoutHistory[idx];
+  if (!w) return;
+  if (!confirm(`Training „${w.dayName || 'Training'}“ vom ${fmtDate(w.date)} wirklich löschen?`)) return;
+  const ds = w.date;
+  state.workoutHistory.splice(idx, 1);
+  saveState();
+  const remaining = state.workoutHistory.some(x => x.date === ds);
+  if (remaining) openDayDetail(ds);
+  else closeDayDetail();
+  if (document.querySelector('.view.active')?.id === 'view-progress') renderProgress();
+  if (document.querySelector('.view.active')?.id === 'view-today') renderToday();
+  showToast('Training gelöscht');
+}
 function setSessionRating(idx, n) {
   if (!state.workoutHistory[idx]) return;
   state.workoutHistory[idx].rating = (state.workoutHistory[idx].rating === n) ? null : n;
@@ -6224,7 +7462,7 @@ function renderProgress() {
     prList.innerHTML = prArr.map(p => `
       <div class="history-item">
         <div>
-          <div style="font-size:14px;">${p.name}</div>
+          <div style="font-size:14px;">${escHtml(p.name)}</div>
           <div class="mono" style="font-size:12px; color: var(--text-dim);">${p.w}kg × ${p.r} · ${fmtDate(p.date)}</div>
         </div>
         <div class="history-value">${p.e1rm} kg<span style="font-size:11px; color: var(--text-dim);"> 1RM</span></div>
@@ -6417,19 +7655,307 @@ function chartOpts() {
 /* =================================================================
    EXPORT / IMPORT / RESET
    ================================================================= */
-function exportData() {
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+function triggerBlobDownload(blob, filename) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `ironlog-backup-${todayStr()}.json`;
+  a.download = filename;
+  a.style.display = 'none';
+  if (document.body) document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  if (a.parentNode) a.parentNode.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+function exportData() {
+  // Sync-Token aus Sicherheitsgründen nicht im Klartext-Backup ablegen
+  const exportable = {
+    ...state,
+    settings: {
+      ...state.settings,
+      garminSync: state.settings?.garminSync
+        ? { ...state.settings.garminSync, token: '' }
+        : undefined
+    }
+  };
+  const blob = new Blob([JSON.stringify(exportable, null, 2)], { type: 'application/json' });
+  triggerBlobDownload(blob, `ironlog-backup-${todayStr()}.json`);
   state.lastExport = Date.now();
   saveState();
   renderBackupReminder();
   showToast("✓ Export erstellt");
 }
+function saveGarminSyncSettings(showMsg = false) {
+  const workerUrl = String(document.getElementById('setGarminWorkerUrl')?.value || '').trim().replace(/\/+$/, '');
+  const token = String(document.getElementById('setGarminWorkerToken')?.value || '').trim();
+  const scheduleMode = document.getElementById('setGarminScheduleMode')?.value || 'today';
+  const updateExisting = document.getElementById('setGarminUpdateExisting')?.checked !== false;
+  const includeCardio = !!document.getElementById('setGarminIncludeCardio')?.checked;
+  state.settings.garminSync = {
+    ...(state.settings.garminSync || {}),
+    workerUrl,
+    token,
+    scheduleMode,
+    autoScheduleToday: scheduleMode === 'today',
+    updateExisting,
+    includeCardio
+  };
+  saveState();
+  if (showMsg) showToast('✓ Garmin-Sync-Einstellungen gespeichert');
+}
+
+let garminSyncBusy = false;
+
+function focusGarminSettings() {
+  openSettings();
+  setTimeout(() => {
+    const el = document.getElementById('garminConnBadge');
+    if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, 80);
+}
+
+function setGarminConnected(connected, connectedAt = null) {
+  const gs = state.settings.garminSync || {};
+  state.settings.garminSync = { ...gs, connected: !!connected, connectedAt: connected ? (connectedAt || gs.connectedAt || null) : null };
+  saveState();
+}
+
+// state: 'connected' | 'disconnected' | 'relogin' | 'checking' | 'error' | 'noworker'
+function renderGarminLoginState(stateName, detail = '') {
+  const badge = document.getElementById('garminConnBadge');
+  const el = document.getElementById('garminLoginState');
+  const form = document.getElementById('garminLoginForm');
+  const logout = document.getElementById('garminLogoutBtn');
+  if (!el) return;
+  const gs = state.settings.garminSync || {};
+  const since = gs.connectedAt ? ` seit ${new Date(gs.connectedAt).toLocaleDateString('de-DE')}` : '';
+  const texts = {
+    connected: `Mit Garmin Connect verbunden${since}`,
+    disconnected: 'Nicht verbunden – unten mit deinem Garmin-Konto anmelden.',
+    relogin: 'Garmin-Anmeldung abgelaufen – bitte erneut verbinden.',
+    checking: gs.connected ? `Mit Garmin Connect verbunden${since} · prüfe…` : 'Prüfe Verbindung…',
+    noworker: 'Zuerst unten die Worker-Verbindung einrichten.',
+    error: `Worker nicht erreichbar${detail ? `: ${detail}` : ''}`
+  };
+  el.textContent = texts[stateName] || '';
+  if (badge) badge.dataset.state = stateName === 'checking' && gs.connected ? 'connected' : stateName;
+  const showLogin = stateName !== 'connected' && !(stateName === 'checking' && gs.connected) && !(stateName === 'error' && gs.connected);
+  if (form) form.style.display = showLogin ? '' : 'none';
+  if (logout) logout.style.display = showLogin ? 'none' : '';
+}
+
+async function refreshGarminConnectionStatus({ toast = false } = {}) {
+  const gs = state.settings.garminSync || {};
+  if (!gs.workerUrl || !gs.token) {
+    renderGarminLoginState('noworker');
+    return null;
+  }
+  renderGarminLoginState('checking');
+  try {
+    const res = await GarminSync.checkHealth(gs);
+    setGarminConnected(res.garminConnected, res.connectedAt);
+    const st = res.garminConnected ? 'connected' : (res.needsRelogin ? 'relogin' : 'disconnected');
+    renderGarminLoginState(st);
+    if (toast) showToast(res.garminConnected ? '✓ Worker erreichbar, Garmin verbunden' : '✓ Worker erreichbar – Garmin noch nicht verbunden', !res.garminConnected);
+    return res;
+  } catch (err) {
+    const msg = err.message || 'Verbindung fehlgeschlagen.';
+    renderGarminLoginState('error', msg);
+    if (toast) showToast(msg, true);
+    return null;
+  }
+}
+
+async function testGarminSyncConnection() {
+  saveGarminSyncSettings(false);
+  const res = await refreshGarminConnectionStatus({ toast: true });
+  const details = document.getElementById('garminWorkerDetails');
+  if (res && details) details.open = false;
+}
+
+let garminMfaSession = null;
+
+function resetGarminMfaUi() {
+  garminMfaSession = null;
+  const grp = document.getElementById('garminMfaGroup');
+  if (grp) grp.style.display = 'none';
+  const code = document.getElementById('garminMfaCode');
+  if (code) code.value = '';
+  const btn = document.getElementById('garminLoginBtn');
+  if (btn) btn.textContent = 'Mit Garmin verbinden';
+}
+
+async function connectGarminAccount() {
+  saveGarminSyncSettings(false);
+  const gs = state.settings.garminSync || {};
+  if (!gs.workerUrl || !gs.token) {
+    showToast('Bitte zuerst die Worker-Verbindung einrichten.', true);
+    const details = document.getElementById('garminWorkerDetails');
+    if (details) details.open = true;
+    return;
+  }
+  const stEl = document.getElementById('garminLoginState');
+  const btn = document.getElementById('garminLoginBtn');
+  const pwEl = document.getElementById('garminLoginPassword');
+  if (btn) btn.disabled = true;
+  try {
+    let res;
+    if (garminMfaSession) {
+      const mfaCode = String(document.getElementById('garminMfaCode')?.value || '').trim();
+      if (!mfaCode) { showToast('Bitte den 2FA-Code eingeben.', true); return; }
+      if (stEl) stEl.textContent = 'Prüfe 2FA-Code…';
+      res = await GarminSync.completeGarminMfa(gs, { mfaSession: garminMfaSession, mfaCode });
+    } else {
+      const email = String(document.getElementById('garminLoginEmail')?.value || '').trim();
+      const password = String(pwEl?.value || '');
+      if (!email || !password) { showToast('Bitte Garmin E-Mail und Passwort eingeben.', true); return; }
+      if (stEl) stEl.textContent = 'Melde bei Garmin an (dauert einige Sekunden)…';
+      res = await GarminSync.loginGarmin(gs, { email, password });
+    }
+    if (res.status === 'mfa_required') {
+      garminMfaSession = res.mfaSession;
+      if (pwEl) pwEl.value = '';
+      const grp = document.getElementById('garminMfaGroup');
+      if (grp) grp.style.display = '';
+      if (btn) btn.textContent = '2FA-Code bestätigen';
+      if (stEl) stEl.textContent = `Garmin verlangt einen 2FA-Code (${res.mfaMethod || 'E-Mail'}). Gültig für 10 Minuten.`;
+      document.getElementById('garminMfaCode')?.focus();
+      return;
+    }
+    if (pwEl) pwEl.value = '';
+    resetGarminMfaUi();
+    setGarminConnected(true, res.connectedAt);
+    renderGarminLoginState('connected');
+    showToast('✓ Garmin-Konto verbunden');
+  } catch (err) {
+    const msg = err.message || 'Garmin-Login fehlgeschlagen.';
+    if (/2FA-Sitzung abgelaufen/.test(msg)) resetGarminMfaUi();
+    if (stEl) stEl.textContent = `Fehler: ${msg}`;
+    showToast(msg, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function disconnectGarminAccount() {
+  saveGarminSyncSettings(false);
+  const gs = state.settings.garminSync || {};
+  if (!gs.workerUrl || !gs.token) return;
+  if (!confirm('Garmin-Konto im Worker abmelden? Gespeicherte Garmin-Tokens werden gelöscht.')) return;
+  try {
+    const res = await GarminSync.logoutGarmin(gs);
+    resetGarminMfaUi();
+    setGarminConnected(false);
+    renderGarminLoginState('disconnected');
+    showToast('Garmin-Konto abgemeldet');
+  } catch (err) {
+    showToast(err.message || 'Abmelden fehlgeschlagen.', true);
+  }
+}
+
+async function pushActiveWorkoutToGarmin() {
+  if (garminSyncBusy) return;
+  const gs = state.settings.garminSync || {};
+  if (!gs.workerUrl || !gs.token) {
+    showToast('Bitte zuerst in den Einstellungen dein Garmin-Konto verbinden.', true);
+    focusGarminSettings();
+    return;
+  }
+  const day = getGarminExportDay();
+  const statusEl = document.getElementById('garminCloudStatus');
+  if (statusEl) statusEl.textContent = `Sende „${day?.name || day?.code || 'Workout'}“ an Garmin Connect…`;
+  garminSyncBusy = true;
+  try {
+    const res = await GarminSync.pushWorkout(gs, day, state.workoutHistory);
+    if (res.workoutId) {
+      const dayKey = String(day?.code || day?.name || '').trim();
+      if (dayKey) {
+        const prevMap = (state.settings.garminSync?.lastPushedWorkouts && typeof state.settings.garminSync.lastPushedWorkouts === 'object')
+          ? state.settings.garminSync.lastPushedWorkouts
+          : {};
+        state.settings.garminSync = {
+          ...state.settings.garminSync,
+          lastPushedWorkouts: {
+            ...prevMap,
+            [dayKey]: { workoutId: String(res.workoutId), workoutName: res.workoutName, pushedAt: Date.now() }
+          }
+        };
+        saveState();
+      }
+    }
+    const schedText = res.scheduled
+      ? ` & für ${res.scheduleDate} eingeplant`
+      : (res.scheduleError ? ` (Kalender-Planung fehlgeschlagen: ${res.scheduleError})` : '');
+    const limitText = res.stepLimitWarning ? ` · Hinweis: ${res.stepCount} Schritte (>50-Limit der Forerunner 245).` : '';
+    const actionText = res.updated ? 'in Garmin Connect aktualisiert' : 'an Garmin Connect gesendet';
+    const msg = `✓ „${res.workoutName}“ ${actionText}${schedText}.${limitText}`;
+    if (statusEl) statusEl.textContent = msg;
+    showToast(msg, Boolean(res.scheduleError || res.stepLimitWarning));
+  } catch (err) {
+    const msg = err.message || 'Garmin-Upload fehlgeschlagen.';
+    if (statusEl) statusEl.textContent = `Fehler: ${msg}`;
+    showToast(msg, true);
+  } finally {
+    garminSyncBusy = false;
+  }
+}
+
+function sortWorkoutHistory() {
+  const toTs = w => {
+    if (typeof w.timestamp === 'number' && Number.isFinite(w.timestamp)) return w.timestamp;
+    const parsed = Date.parse(w.timestamp || w.date || '');
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  state.workoutHistory.sort((a, b) => toTs(a) - toTs(b));
+}
+
+async function syncFromGarminCloud() {
+  if (garminSyncBusy) return;
+  const gs = state.settings.garminSync || {};
+  if (!gs.workerUrl || !gs.token) {
+    showToast('Bitte zuerst in den Einstellungen dein Garmin-Konto verbinden.', true);
+    focusGarminSettings();
+    return;
+  }
+  const statusEl = document.getElementById('garminCloudStatus');
+  if (statusEl) statusEl.textContent = 'Synchronisiere Krafttrainings von Garmin Connect…';
+  garminSyncBusy = true;
+  try {
+    const res = await GarminSync.syncActivities(gs, state.workoutHistory, state.plans, {
+      limit: 10,
+      activePlanId: state.activePlanId,
+      activeWorkout: state.activeWorkout,
+      includeCardio: gs.includeCardio === true
+    });
+    if (res.imported.length > 0) {
+      res.imported.forEach(entry => state.workoutHistory.push(entry));
+      sortWorkoutHistory();
+    }
+    if (res.reconciledActive && state.activeWorkout) {
+      state.activeWorkout = null;
+      stopTimer();
+    }
+    state.settings.garminSync = { ...gs, lastSync: Date.now() };
+    saveState();
+    const activeView = document.querySelector('.view.active')?.id;
+    if (activeView === 'view-progress') renderProgress();
+    if (activeView === 'view-today') renderToday();
+    if (activeView === 'view-training') renderTraining();
+    const totalSets = res.imported.reduce((sum, e) => sum + (e.garmin?.totalSets || 0), 0);
+    const recNote = res.reconciledActive ? ' · Offene Session abgeschlossen.' : '';
+    const msg = res.imported.length > 0
+      ? `✓ ${res.imported.length} Garmin-Training(s) synchronisiert (${totalSets} Sätze).${recNote}`
+      : `Alles aktuell (${res.skipped} bereits vorhanden).`;
+    if (statusEl) statusEl.textContent = msg;
+    showToast(msg);
+  } catch (err) {
+    const msg = err.message || 'Garmin-Sync fehlgeschlagen.';
+    if (statusEl) statusEl.textContent = `Fehler: ${msg}`;
+    showToast(msg, true);
+  } finally {
+    garminSyncBusy = false;
+  }
+}
+
 
 function exportCsv() {
   // Trainings-Historie als CSV (Semikolon + BOM für Excel-DE); eine Zeile pro Satz.
@@ -6447,12 +7973,7 @@ function exportCsv() {
     if (w.result) rows.push([...meta.map(esc), '[WOD]', '', ...cols.map(() => ''), w.rating ?? '', esc(fmtWodResult(w.result)), ''].join(';'));
   });
   const blob = new Blob(['\uFEFF' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `ironlog-training-${todayStr()}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  triggerBlobDownload(blob, `ironlog-training-${todayStr()}.csv`);
   showToast("✓ CSV erstellt");
 }
 
@@ -6476,8 +7997,14 @@ function importData(event) {
         return;
       }
       if (!confirm("Aktuelle Daten überschreiben?")) return;
+      const prevGarmin = state.settings?.garminSync;
       state = { ...state, ...data };
       normalizeState();
+      if (prevGarmin?.token && state.settings.garminSync && !state.settings.garminSync.token &&
+          (!state.settings.garminSync.workerUrl || state.settings.garminSync.workerUrl === prevGarmin.workerUrl)) {
+        state.settings.garminSync.token = prevGarmin.token;
+        if (!state.settings.garminSync.workerUrl) state.settings.garminSync.workerUrl = prevGarmin.workerUrl;
+      }
       openExercises.clear();
       saveState();
       showToast("✓ Import erfolgreich");
