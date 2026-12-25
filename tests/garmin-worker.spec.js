@@ -781,7 +781,7 @@ test('App E2E: displays APP_VERSION, supports live reorder + superset grouping, 
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: /Beispielplan ausprobieren/ }).click();
 
-  // 1. Visible version badge in Header, Today footer, and Settings modal + cleaned upstream defaults
+  // 1. Visible version badge in Header, Today footer, and Settings modal + feedback key set, neutral profile
   const appVer = await page.evaluate(() => window.APP_VERSION);
   expect(appVer).toMatch(/^v\d+$/);
   await expect(page.locator('#appVersionTag')).toHaveText(appVer);
@@ -792,7 +792,7 @@ test('App E2E: displays APP_VERSION, supports live reorder + superset grouping, 
     accessKey: FEEDBACK_CONFIG.accessKey,
     profileName: state.profile.name
   }));
-  expect(cleanupCheck.accessKey).toBe('');
+  expect(cleanupCheck.accessKey).not.toBe('');
   expect(cleanupCheck.profileName).toBe('');
   await page.locator('#settingsModal').getByRole('button', { name: 'Fertig' }).click();
 
