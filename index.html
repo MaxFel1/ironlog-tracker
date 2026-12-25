@@ -35,7 +35,7 @@
   --border-strong: #353c46;
   --text: #f0f2f5;
   --text-dim: #939ba5;
-  --text-faint: #6b727c;
+  --text-faint: #7f8894;
   --accent: #f2972e;
   --accent-press: #db8420;
   --accent-soft: rgba(242,151,46,0.14);
@@ -49,6 +49,10 @@
   --safe-top: env(safe-area-inset-top, 0);
   --safe-bottom: env(safe-area-inset-bottom, 0);
 }
+
+/* Bedienelemente erben die App-Schrift statt der Browser-Vorgabe */
+button, input, select, textarea { font-family: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 html, body {
   background: var(--bg);
@@ -81,7 +85,7 @@ header {
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--border);
-  padding: 16px 20px;
+  padding: 8px 12px 8px 20px;
   z-index: 100;
   display: flex;
   align-items: center;
@@ -93,7 +97,9 @@ header .logo {
   font-size: 19px;
   letter-spacing: -0.01em;
 }
-header .brand { display: flex; align-items: center; gap: 10px; }
+header .brand { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+header .brand-text { min-width: 0; }
+header .logo { white-space: nowrap; }
 header .brand-mark { width: 36px; height: 36px; flex-shrink: 0; display: block; }
 header .logo .accent { color: var(--accent); }
 header .logo .plate {
@@ -114,17 +120,30 @@ header .logo .plate::after {
   background: var(--bg);
 }
 header .logo-tag {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-dim);
   font-weight: 600;
-  letter-spacing: 0.08em;
   margin-top: 1px;
+  display: flex; gap: 0.5em; white-space: nowrap;
 }
+/* Auf schmalen Handys weicht der Slogan, nicht die Version */
+header .logo-tag .tagline { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 350px) { header .logo-tag .tagline { display: none; } }
 header .date {
+  white-space: nowrap;
   font-size: 13px;
   color: var(--text-dim);
   font-weight: 500;
 }
+
+.icon-btn {
+  width: 44px; height: 44px; flex-shrink: 0; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: none; border: 0; border-radius: 12px;
+  color: var(--text-dim); font-size: 20px; cursor: pointer;
+}
+.icon-btn:active { background: var(--bg-elevated); }
+.icon-btn.del { color: var(--danger); }
 
 /* MAIN */
 main { padding: 20px; }
@@ -156,8 +175,11 @@ main { padding: 20px; }
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   margin-bottom: 16px;
 }
+.card-header .card-title { min-width: 0; }
+.card-header .card-meta { text-align: right; }
 .card-title {
   font-family: 'Sora', sans-serif;
   font-weight: 700;
@@ -212,6 +234,14 @@ main { padding: 20px; }
 .stat-delta.flat { color: var(--text-dim); }
 
 /* BUTTONS */
+/* Kleine Knöpfe ohne .btn: ruhige Grundform (sonst greift der Browser-Look) */
+.btn-small {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-inset);
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+}
 .btn {
   background: var(--accent-grad);
   color: var(--on-accent);
@@ -229,22 +259,45 @@ main { padding: 20px; }
   transition: transform 0.12s, filter 0.12s;
 }
 .btn:active { transform: translateY(1px); filter: brightness(0.96); }
+/* Leuchten darf nur der Hauptknopf */
 .btn-secondary {
   background: var(--bg-inset);
   border: 1px solid var(--border-strong);
   color: var(--text);
+  box-shadow: none;
 }
 .btn-ghost {
   background: var(--bg-inset);
   color: var(--text);
+  box-shadow: none;
 }
-.btn-danger { background: var(--danger); }
+.btn-danger { background: var(--danger); box-shadow: none; }
 .btn-small {
   padding: 9px 14px;
   font-size: 14px;
   width: auto;
   border-radius: 10px;
+  white-space: nowrap;
 }
+/* Mehrere gleichrangige Aktionen: nebeneinander, Symbol über Text */
+.action-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 0 14px; }
+.action-grid button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  min-height: 68px; padding: 10px 4px;
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px;
+  font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.action-grid button:active { background: var(--bg-elevated); }
+.action-grid svg.ic { width: 20px; height: 20px; color: var(--accent); }
+.btn-row { display: flex; gap: 8px; }
+.btn-row > button { flex: 1; }
+.today-exercises {
+  font-size: 14px; color: var(--text-dim); margin: -8px 0 16px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.cons-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 14px; }
+.report-rows { display: grid; gap: 8px; font-size: 14px; color: var(--text-dim); }
+.report-rows b { color: var(--text); }
 
 /* EXERCISE */
 .exercise {
@@ -341,9 +394,10 @@ main { padding: 20px; }
 .ss-move-head .exercise-target { margin-top: 0; }
 .ss-tag {
   display: inline-block; background: var(--accent-soft); color: var(--accent);
-  font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700;
-  padding: 1px 6px; border-radius: 6px; margin-right: 5px;
+  font-size: 12px; font-weight: 700; line-height: 1.4;
+  padding: 2px 7px; border-radius: 6px; margin-right: 6px;
 }
+.exercise-header .ss-tag { margin-bottom: 6px; }
 .hold-row { display: flex; gap: 8px; align-items: center; margin: 10px 0 2px; }
 .hold-input {
   width: 84px; background: var(--bg-inset); border: 1px solid var(--border);
@@ -351,7 +405,7 @@ main { padding: 20px; }
   font-family: 'JetBrains Mono', monospace; text-align: center;
 }
 .food-thumb { width: 42px; height: 42px; border-radius: 8px; object-fit: cover; flex-shrink: 0; background: var(--bg); }
-.food-recent-label { font-size: 12px; color: var(--text-faint); text-transform: uppercase; letter-spacing: 0.05em; margin: 4px 2px 6px; }
+.food-recent-label { font-size: 13px; font-weight: 600; color: var(--text-dim); margin: 4px 2px 6px; }
 .portion-preview { text-align: center; background: var(--accent-soft); border-radius: 12px; padding: 10px; margin-bottom: 14px; }
 .portion-preview .pp-kcal { font-family: 'Sora', sans-serif; font-weight: 700; font-size: 22px; color: var(--accent); }
 .portion-preview .pp-sub { font-size: 12px; color: var(--text-dim); }
@@ -361,37 +415,34 @@ main { padding: 20px; }
 .cal-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .cal-month { font-family: 'Sora', sans-serif; font-weight: 700; font-size: 15px; }
 .cal-weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-bottom: 4px; }
-.cal-weekdays span { text-align: center; font-size: 11px; color: var(--text-faint); text-transform: uppercase; }
+.cal-weekdays span { text-align: center; font-size: 12px; color: var(--text-faint); }
 .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: 44px; gap: 4px; }
-.cal-day { position: relative; min-width: 0; display: flex; align-items: center; justify-content: center; border-radius: 8px; font-size: 14px; color: var(--text-dim); background: var(--bg-inset); }
+.cal-day { position: relative; min-width: 0; padding: 0; border: 0; display: flex; align-items: center; justify-content: center; border-radius: 8px; font-size: 14px; color: var(--text-dim); background: var(--bg-inset); }
 .cal-day.empty { background: transparent; }
 .cal-day.has { color: var(--text); cursor: pointer; font-weight: 600; }
 .cal-day.today { outline: 2px solid var(--accent); }
 .cal-dot { position: absolute; bottom: 5px; left: 50%; transform: translateX(-50%); width: 6px; height: 6px; border-radius: 50%; }
-.cal-legend { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; font-size: 11px; color: var(--text-faint); align-items: center; }
+.cal-legend { display: flex; gap: 6px 12px; flex-wrap: wrap; margin-top: 12px; font-size: 12px; color: var(--text-faint); align-items: center; }
 .cal-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
 .rating-row { display: flex; gap: 8px; margin: 6px 0 10px; }
-.rating-btn { flex: 1; padding: 8px 0; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-inset); color: var(--text-dim); font-family: 'JetBrains Mono', monospace; cursor: pointer; }
+.rating-btn { flex: 1; min-height: 44px; padding: 8px 0; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-inset); color: var(--text-dim); font-family: 'JetBrains Mono', monospace; cursor: pointer; }
 .rating-btn.active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .hist-session { background: var(--bg-inset); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
-.hist-ex { font-size: 14px; margin: 4px 0; }
-.hist-ex .hist-sets { color: var(--text-dim); }
+.hist-ex { font-size: 14px; margin: 0 0 8px; line-height: 1.45; }
+.hist-ex .hist-sets { display: block; color: var(--text-dim); }
 .cons-week { display: flex; gap: 6px; margin-top: 10px; }
 .cons-day { flex: 1; text-align: center; }
-.cons-day .cd-dot { width: 100%; height: 8px; border-radius: 4px; background: var(--bg-inset); }
+.cons-day .cd-dot { width: 100%; height: 8px; border-radius: 4px; background: var(--border-strong); }
 .cons-day.trained .cd-dot { background: var(--accent); }
 .cons-day.today .cd-dot { outline: 1.5px solid var(--accent); outline-offset: 1.5px; }
-.cons-day .cd-lbl { font-size: 11px; color: var(--text-faint); margin-top: 4px; text-transform: uppercase; }
+.cons-day .cd-lbl { font-size: 12px; color: var(--text-faint); margin-top: 4px; }
+.cons-day.today .cd-lbl { color: var(--text); font-weight: 600; }
 .cal-day.incomplete { box-shadow: inset 0 0 0 1.5px #e0b84f; }
 
 .cues {
   font-size: 14px;
   color: var(--text-dim);
   margin-bottom: 14px;
-  padding: 12px 14px;
-  background: var(--accent-soft);
-  border-radius: 12px;
-  border-left: 3px solid var(--accent);
   line-height: 1.5;
 }
 
@@ -445,7 +496,7 @@ main { padding: 20px; }
   padding: 0;
   border-radius: 10px;
   background: var(--bg-inset);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   color: var(--text);
   font-family: inherit;
   font-size: 18px;
@@ -461,6 +512,8 @@ main { padding: 20px; }
   appearance: none;
   transition: background 0.15s, border-color 0.15s, transform 0.1s;
 }
+/* Offener Satz: angedeuteter Haken zeigt, wo man tippt */
+.set-check:not(.checked)::before { content: '✓'; color: var(--text-faint); opacity: 0.55; }
 .set-check:active {
   transform: scale(0.95);
 }
@@ -513,14 +566,14 @@ main { padding: 20px; }
 .timer-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 14px;
 }
 .timer-label {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-dim);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  margin-bottom: 4px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .timer-value {
   font-family: 'JetBrains Mono', monospace;
@@ -530,16 +583,19 @@ main { padding: 20px; }
 }
 .timer-controls {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
+.timer-controls .timer-btn { flex: 1; }
 .timer-btn {
   background: var(--bg-card);
   border: 1px solid var(--border-strong);
   color: var(--text);
-  padding: 9px 14px;
+  padding: 9px 10px;
   border-radius: 10px;
-  font-family: 'JetBrains Mono', monospace;
   font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -555,42 +611,44 @@ main { padding: 20px; }
   white-space: pre-wrap;
   line-height: 1.5;
 }
+/* Aktionen einer Übung: gleich breite Kacheln, Symbol über Text */
 .exercise-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(56px, 1fr));
+  gap: 6px;
   margin-top: 14px;
-  flex-wrap: wrap;
 }
-.exercise-actions .btn-small {
-  font-family: 'Manrope', sans-serif;
-  font-weight: 600;
-  font-size: 14px;
+.ex-action {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+  min-height: 58px; padding: 8px 2px;
+  background: var(--bg-inset); border: 1px solid var(--border-strong); border-radius: 12px;
+  color: var(--text); font-size: 12.5px; font-weight: 600; text-decoration: none; cursor: pointer;
 }
-.alt-text {
-  font-size: 13px;
-  color: var(--text-faint);
+.ex-action svg.ic { width: 19px; height: 19px; color: var(--text-dim); }
+.ex-action:active { background: var(--bg-elevated); }
+.ex-order {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 10px; font-size: 13px; color: var(--text-dim);
 }
+.ex-order span { flex: 1; }
+.ex-order button { width: 52px; padding: 0; }
+.ex-order button:disabled { opacity: 0.4; cursor: not-allowed; }
 .alt-chip {
+  display: block; width: 100%; min-height: 44px; margin-top: 14px;
   background: rgba(242,151,46,0.10);
   border: 1px solid rgba(242,151,46,0.30);
   color: var(--accent);
-  border-radius: 999px;
-  padding: 5px 11px;
-  font-size: 12.5px;
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-  font-family: 'Manrope', sans-serif;
 }
 .ex-badge {
   display: inline-block;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 10.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 2px 7px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
   border-radius: 999px;
   margin-left: 6px;
   vertical-align: middle;
@@ -615,6 +673,7 @@ main { padding: 20px; }
   background: var(--bg);
 }
 .ex-pick-item {
+  min-height: 44px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -627,9 +686,8 @@ main { padding: 20px; }
 .ex-pick-item:last-child { border-bottom: none; }
 .ex-pick-item:hover { background: rgba(242,151,46,0.08); }
 .ex-pick-meta {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 11px;
-  color: var(--text-faint);
+  font-size: 12px;
+  color: var(--text-dim);
   white-space: nowrap;
 }
 .garmin-pill {
@@ -691,25 +749,29 @@ main { padding: 20px; }
   text-align: center;
 }
 .hist-edit-actions {
-  display: grid;
-  grid-template-columns: 1fr auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 10px;
 }
+.hist-edit-actions > button { flex: 1 1 auto; }
 /* Range slider */
-input[type="range"] {
+input[type="range"], .input-group input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
-  height: 6px;
-  background: var(--border);
+  height: 8px;
+  margin: 12px 0;
+  padding: 0;
+  border: none;
+  background: var(--border-strong);
   border-radius: 999px;
   outline: none;
 }
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   background: var(--accent);
   cursor: pointer;
@@ -738,10 +800,8 @@ input[type="range"]::-moz-range-thumb {
   border: 1px solid var(--border);
 }
 .macro-label {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   font-weight: 600;
 }
 .macro-value {
@@ -752,7 +812,7 @@ input[type="range"]::-moz-range-thumb {
   margin-top: 3px;
 }
 .macro-target {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-faint);
 }
 .progress-bar {
@@ -815,7 +875,7 @@ input[type="range"]::-moz-range-thumb {
   font-weight: 600;
   margin-bottom: 7px;
 }
-.input-group input, .input-group select {
+.input-group input, .input-group select, .input-group textarea {
   width: 100%;
   background: var(--bg-inset);
   border: 1px solid var(--border);
@@ -825,7 +885,8 @@ input[type="range"]::-moz-range-thumb {
   font-family: 'Manrope', sans-serif;
   font-size: 16px;
 }
-.input-group input:focus, .input-group select:focus {
+.input-group textarea { display: block; line-height: 1.5; resize: vertical; }
+.input-group input:focus, .input-group select:focus, .input-group textarea:focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
@@ -834,15 +895,16 @@ input[type="range"]::-moz-range-thumb {
 /* TABS for day selection */
 .day-tabs {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   margin-bottom: 16px;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   padding-bottom: 4px;
 }
 .day-tab {
-  flex-shrink: 0;
-  padding: 10px 16px;
+  flex: 1 0 auto;
+  min-height: 44px;
+  padding: 10px 11px;
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -883,7 +945,7 @@ input[type="range"]::-moz-range-thumb {
   justify-content: center;
   padding: 13px 4px;
   cursor: pointer;
-  color: var(--text-faint);
+  color: var(--text-dim);
   transition: color 0.15s;
   border: none;
   background: none;
@@ -892,7 +954,7 @@ input[type="range"]::-moz-range-thumb {
 .nav-icon { font-size: 20px; line-height: 1; display: flex; }
 .nav-icon svg { width: 22px; height: 22px; }
 .nav-label {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   margin-top: 4px;
   letter-spacing: 0;
@@ -904,6 +966,9 @@ input[type="range"]::-moz-range-thumb {
 @keyframes fadein { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
 /* CHART CONTAINER */
+.chart-container canvas { max-width: 100%; }
+.chart-container.is-empty { height: auto; }
+.chart-container.is-empty canvas { display: none; }
 .chart-container {
   position: relative;
   height: 220px;
@@ -915,24 +980,14 @@ input[type="range"]::-moz-range-thumb {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   padding: 13px 0;
   border-bottom: 1px solid var(--border);
 }
 .history-item:last-child { border-bottom: none; }
-.history-item .hist-btn {
-  background: var(--bg-inset);
-  border: 1px solid var(--border);
-  color: var(--text-dim);
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  font-size: 14px;
-  line-height: 1;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-.history-item .hist-btn.del { color: var(--danger); }
-.history-item .hist-btn:active { background: var(--bg-elevated); }
+.history-item.with-actions { padding: 3px 0; gap: 4px; }
+.history-item.with-actions .icon-btn { font-size: 16px; }
+.history-item.with-actions .icon-btn + .icon-btn { margin-left: -6px; margin-right: -12px; }
 .history-date {
   font-size: 14px;
   color: var(--text-dim);
@@ -1017,27 +1072,62 @@ input[type="range"]::-moz-range-thumb {
   background: var(--bg-elevated);
   border: 1px solid var(--border-strong);
   border-radius: 22px;
-  padding: 24px;
+  padding: 0 24px 24px;
   width: 100%;
   max-width: 400px;
-  max-height: 82vh;
+  max-height: 86vh;
+  max-height: 86dvh;
   overflow-y: auto;
+  overscroll-behavior: contain;
   box-shadow: 0 24px 60px -16px rgba(0,0,0,0.6);
+}
+/* Kopf mit Schließen-Knopf bleibt beim Scrollen stehen (setupModals() baut ihn um den Titel) */
+.modal-head {
+  position: sticky; top: 0; z-index: 3;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin: 0 -24px 8px; padding: 12px 10px 8px 24px;
+  background: var(--bg-elevated);
 }
 .modal-title {
   font-family: 'Sora', sans-serif;
   font-weight: 700;
-  font-size: 21px;
+  font-size: 20px;
+  line-height: 1.3;
   letter-spacing: -0.01em;
-  margin-bottom: 16px;
+  min-width: 0;
 }
+/* Hauptknopf langer Fenster bleibt unten erreichbar */
+.modal-foot {
+  position: sticky; bottom: 0; z-index: 3;
+  margin: 0 -24px; padding: 12px 24px;
+  background: var(--bg-elevated); border-top: 1px solid var(--border);
+}
+.settings-h {
+  font-family: 'Sora', sans-serif; font-weight: 700; font-size: 16px;
+  margin: 24px 0 14px; padding-top: 20px; border-top: 1px solid var(--border);
+}
+.modal-head + .settings-h { margin-top: 0; padding-top: 0; border-top: none; }
+.check-row { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
+.input-group .check-row { display: flex; margin: 0; font-size: 14px; font-weight: 500; line-height: 1.4; }
+.check-row input[type="checkbox"] { width: 22px; height: 22px; margin: 0; padding: 0; flex: none; accent-color: var(--accent); }
 
 /* FOOD SEARCH */
 .food-search {
+  display: flex; gap: 8px;
   margin-bottom: 14px;
 }
+.food-search input {
+  flex: 1; min-width: 0;
+  background: var(--bg-inset); border: 1px solid var(--border-strong); border-radius: 12px;
+  padding: 12px 14px; font-size: 16px;
+}
+.food-search button {
+  flex: none; width: 50px; border-radius: 12px; cursor: pointer;
+  background: var(--bg-inset); border: 1px solid var(--border-strong); color: var(--accent);
+}
+.food-search svg.ic { width: 22px; height: 22px; }
 .food-list {
-  max-height: 300px;
+  max-height: 52vh;
   overflow-y: auto;
 }
 .food-item {
@@ -1053,17 +1143,20 @@ input[type="range"]::-moz-range-thumb {
   transition: background 0.15s;
 }
 .food-item:active { background: var(--bg-elevated); }
+.food-item .icon-btn { margin: -8px -10px -8px 0; color: var(--text-dim); font-size: 18px; }
+.food-item.current { border-color: var(--accent); }
+.tag-active { font-size: 12px; font-weight: 700; color: var(--accent); }
 .food-name { font-size: 14px; font-weight: 500; }
 .food-macro {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 12px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
   color: var(--text-dim);
 }
 
 /* EMPTY STATE */
 .empty {
   text-align: center;
-  padding: 40px 20px;
+  padding: 24px 20px;
   color: var(--text-dim);
 }
 .empty-icon {
@@ -1116,26 +1209,32 @@ input[type="range"]::-moz-range-thumb {
 /* DATE BAR (Ernährung) */
 .date-bar {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
   margin-bottom: 16px;
 }
 .date-bar input[type="date"] {
   flex: 1;
+  min-width: 0;
+  height: 44px;
   background: var(--bg-inset);
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 12px 14px;
+  padding: 0 8px;
   color: var(--text);
   font-family: 'Manrope', sans-serif;
-  font-size: 15px;
+  font-size: 16px;
+  position: relative;
+  text-align: center;
 }
 .date-bar input[type="date"]:focus { outline: none; border-color: var(--accent); }
-.date-bar input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.6); }
-#nutTodayBtn { white-space: nowrap; }
+.date-bar input[type="date"]::-webkit-datetime-edit { text-align: center; }
+/* Das ganze Feld öffnet den Kalender, nicht nur das kleine Symbol */
+.date-bar input[type="date"]::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
+#nutTodayBtn { height: 44px; border-radius: 12px; }
 .date-bar .day-nav {
   flex-shrink: 0;
-  width: 42px;
+  width: 44px;
   height: 44px;
   background: var(--bg-inset);
   border: 1px solid var(--border);
@@ -1146,7 +1245,7 @@ input[type="range"]::-moz-range-thumb {
   cursor: pointer;
 }
 .date-bar .day-nav:active { background: var(--bg-elevated); }
-#nutTodayBtn.active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+#nutTodayBtn.active { display: none; } /* schon bei heute */
 
 /* MEAL PLAN 7-DAY GRID (kein horizontales Sliden) */
 .meal-day-grid {
@@ -1176,36 +1275,36 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
 .modal-bg { animation: ilFadeIn .18s ease-out; }
 
 /* Pausen-Timer-Ring */
-.timer-ring-wrap { position:relative; width:74px; height:74px; flex-shrink:0; }
-.timer-ring { width:74px; height:74px; transform:rotate(-90deg); }
+.timer-ring-wrap { position:relative; width:68px; height:68px; flex-shrink:0; }
+.timer-ring { width:68px; height:68px; transform:rotate(-90deg); }
 .timer-ring .tr-bg { fill:none; stroke:var(--bg-inset); stroke-width:7; }
 .timer-ring .tr-fg { fill:none; stroke:var(--accent); stroke-width:7; stroke-linecap:round; transition:stroke-dashoffset .12s linear, stroke .3s; }
-.timer-ring-val { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-family:'JetBrains Mono',monospace; font-weight:700; font-size:18px; color:var(--text); }
+.timer-ring-val { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-family:'JetBrains Mono',monospace; font-weight:700; font-size:16px; color:var(--text); }
 
 @media (prefers-reduced-motion: reduce){
   *, *::before, *::after { animation-duration:.001ms !important; animation-iteration-count:1 !important; transition-duration:.001ms !important; }
 }
 
 /* Auto-Progressions-Hinweis */
-.prog-hint { background: rgba(242,151,46,0.10); border: 1px solid rgba(242,151,46,0.35); border-radius: 10px; padding: 9px 12px; margin: 8px 0 10px; font-size: 13.5px; color: var(--text); }
+.prog-hint { background: rgba(242,151,46,0.10); border-radius: 12px; padding: 11px 14px; margin: 0 0 14px; font-size: 14px; line-height: 1.5; color: var(--text); }
 .prog-hint b { color: var(--accent); }
 
 /* Undo-Toast + Touch-Ziele */
 .toast.undo { pointer-events: auto; display: flex; align-items: center; gap: 12px; background: var(--bg-card); color: var(--text); border: 1px solid var(--border); }
 .undo-btn { background: transparent; border: none; color: var(--accent); font-family: 'Manrope', sans-serif; font-weight: 800; font-size: 14px; padding: 8px 10px; cursor: pointer; }
 .timer-btn { min-height: 44px; }
-.btn-small { min-height: 40px; }
+.btn-small { min-height: 44px; }
   .garmin-conn { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; font-size:13.5px; margin-bottom:12px; }
   .garmin-conn-dot { width:10px; height:10px; border-radius:50%; background:var(--text-faint); flex:none; }
   .garmin-conn[data-state="connected"] .garmin-conn-dot { background:#3fb950; box-shadow:0 0 0 3px rgba(63,185,80,0.2); }
   .garmin-conn[data-state="relogin"] .garmin-conn-dot, .garmin-conn[data-state="error"] .garmin-conn-dot { background:#d29922; }
   .garmin-conn[data-state="checking"] .garmin-conn-dot { background:var(--accent); opacity:0.6; }
-  .garmin-worker summary { cursor:pointer; font-size:13.5px; color:var(--text-dim); }
+  .garmin-worker summary { cursor:pointer; padding:12px 0; font-size:13.5px; color:var(--text-dim); }
 </style>
 </head>
 
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="ic-ai" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 3.5l1.7 4.3 4.3 1.7-4.3 1.7L11 15.5l-1.7-4.3L5 9.5l4.3-1.7z"/><path d="M17.5 14.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/></g></symbol><symbol id="ic-backup" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M4 21h16"/></g></symbol><symbol id="ic-body" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="6" r="3"/><path d="M5.5 20.5c0-4 2.7-7 6.5-7s6.5 3 6.5 7"/></g></symbol><symbol id="ic-check" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.6 2.6L16 9.2"/></g></symbol><symbol id="ic-checkbox" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></g></symbol><symbol id="ic-close" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></g></symbol><symbol id="ic-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11" height="11" rx="2.2"/><path d="M5.5 15.5h-1a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></g></symbol><symbol id="ic-cycle" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.2A8 8 0 1 1 9.8 4 6.5 6.5 0 0 0 20 14.2z"/><circle cx="17.5" cy="6.5" r="1.4"/></g></symbol><symbol id="ic-download" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2.5"/><path d="M12 3.5V15"/><path d="M7.5 10.5L12 15l4.5-4.5"/></g></symbol><symbol id="ic-edit" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5z"/><path d="M13.5 6.5l3 3"/></g></symbol><symbol id="ic-empty" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13l2.6-7.2A1.5 1.5 0 0 1 8 4.8h8a1.5 1.5 0 0 1 1.4 1L20 13"/><path d="M4 13v4.5a1.5 1.5 0 0 0 1.5 1.5h13a1.5 1.5 0 0 0 1.5-1.5V13h-4.5a3.5 3.5 0 0 1-7 0z"/></g></symbol><symbol id="ic-feedback" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 14.5a2 2 0 0 1-2 2H9l-4.5 3.5V6a2 2 0 0 1 2-2h12.5a2 2 0 0 1 2 2z"/><path d="M8.5 10h7M8.5 13h4"/></g></symbol><symbol id="ic-flag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 21V4"/><path d="M5.5 5h11l-2 3.5 2 3.5h-11"/></g></symbol><symbol id="ic-flame" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a6 6 0 0 0 6-6c0-4-3-5.5-4-9-2 2-3.2 3.2-3.2 5.2-1.2-1-1.3-2.2-1.3-3.4C7.5 6.5 6 9.5 6 13a6 6 0 0 0 6 9z"/></g></symbol><symbol id="ic-link" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 13a3 3 0 0 1 0-4l1.5-1.5a3.5 3.5 0 0 1 5 5L14.5 13"/><path d="M14.5 11a3 3 0 0 1 0 4L13 16.5a3.5 3.5 0 0 1-5-5L9.5 10"/></g></symbol><symbol id="ic-meal" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 18h17"/><path d="M5 18a7 7 0 0 1 14 0"/><path d="M12 6.2V8"/><circle cx="12" cy="5" r="1.1"/></g></symbol><symbol id="ic-muscle" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9v6M6.5 6.5v11M17.5 6.5v11M21 9v6M6.5 12h11"/></g></symbol><symbol id="ic-note" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8.5 8h7M8.5 12h7M8.5 16h3.5"/></g></symbol><symbol id="ic-nutrition" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v5M9.5 3v5M8 3v18M7 8a1.2 1.2 0 0 0 2.5 0"/><path d="M16.5 3c-1.4 1.4-2 4-2 6.2 0 1.6 1 2.3 2 2.3M16.5 3v18"/></g></symbol><symbol id="ic-online" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><path d="M12 3.5c2.4 2.3 3.8 5.3 3.8 8.5S14.4 18.2 12 20.5c-2.4-2.3-3.8-5.3-3.8-8.5S9.6 5.8 12 3.5z"/></g></symbol><symbol id="ic-pause" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5v14M15 5v14"/></g></symbol><symbol id="ic-play" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5.5v13l11-6.5z"/></g></symbol><symbol id="ic-progress" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><path d="M6 20v-6M11 20V7M16 20v-9"/></g></symbol><symbol id="ic-refresh" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></g></symbol><symbol id="ic-rest" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h5l-5 7h5"/><path d="M13 4.5h4l-4 5h4"/></g></symbol><symbol id="ic-scan" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8V6a2 2 0 0 1 2-2h2M16.5 4h2a2 2 0 0 1 2 2v2M20.5 16v2a2 2 0 0 1-2 2h-2M7.5 20h-2a2 2 0 0 1-2-2v-2"/><path d="M8 9v6M11 9v6M13.5 9v6M16 9v6"/></g></symbol><symbol id="ic-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></g></symbol><symbol id="ic-settings" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M21.5 12h-3M5.5 12h-3M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1M18.4 18.4l-2.1-2.1M7.7 7.7L5.6 5.6"/></g></symbol><symbol id="ic-sound" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L13 19V5L7.5 9.5z"/><path d="M16.5 9a4 4 0 0 1 0 6"/><path d="M19 6.5a7.5 7.5 0 0 1 0 11"/></g></symbol><symbol id="ic-star" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.85-4.25 4.15 1 5.85L12 17l-5.25 2.75 1-5.85L3.5 9.65l5.9-.85z"/></g></symbol><symbol id="ic-target" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></g></symbol><symbol id="ic-timer" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 13V9"/><path d="M9.5 2.5h5"/><path d="M19 6l1.5-1.5"/></g></symbol><symbol id="ic-tip" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 18.5h5"/><path d="M10 21.5h4"/><path d="M12 3a6 6 0 0 1 4 10.4c-.7.6-1 1.4-1 2.6H9c0-1.2-.3-2-1-2.6A6 6 0 0 1 12 3z"/></g></symbol><symbol id="ic-today" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></g></symbol><symbol id="ic-training" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9v6M6.5 6.5v11M17.5 6.5v11M21 9v6M6.5 12h11"/></g></symbol><symbol id="ic-trophy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 5.5H4.5v1A2.5 2.5 0 0 0 7 9"/><path d="M17 5.5h2.5v1A2.5 2.5 0 0 1 17 9"/><path d="M12 14v3"/><path d="M9 20c0-1.7 1.3-3 3-3s3 1.3 3 3z"/></g></symbol><symbol id="ic-upload" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2.5"/><path d="M12 15V3.5"/><path d="M7.5 8L12 3.5 16.5 8"/></g></symbol><symbol id="ic-warning" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 16H3z"/><path d="M12 10v4"/><path d="M12 17.5v.01"/></g></symbol></svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="ic-ai" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 3.5l1.7 4.3 4.3 1.7-4.3 1.7L11 15.5l-1.7-4.3L5 9.5l4.3-1.7z"/><path d="M17.5 14.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/></g></symbol><symbol id="ic-backup" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M4 21h16"/></g></symbol><symbol id="ic-body" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="6" r="3"/><path d="M5.5 20.5c0-4 2.7-7 6.5-7s6.5 3 6.5 7"/></g></symbol><symbol id="ic-check" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.6 2.6L16 9.2"/></g></symbol><symbol id="ic-checkbox" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></g></symbol><symbol id="ic-close" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></g></symbol><symbol id="ic-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11" height="11" rx="2.2"/><path d="M5.5 15.5h-1a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></g></symbol><symbol id="ic-cycle" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.2A8 8 0 1 1 9.8 4 6.5 6.5 0 0 0 20 14.2z"/><circle cx="17.5" cy="6.5" r="1.4"/></g></symbol><symbol id="ic-download" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2.5"/><path d="M12 3.5V15"/><path d="M7.5 10.5L12 15l4.5-4.5"/></g></symbol><symbol id="ic-edit" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5z"/><path d="M13.5 6.5l3 3"/></g></symbol><symbol id="ic-empty" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13l2.6-7.2A1.5 1.5 0 0 1 8 4.8h8a1.5 1.5 0 0 1 1.4 1L20 13"/><path d="M4 13v4.5a1.5 1.5 0 0 0 1.5 1.5h13a1.5 1.5 0 0 0 1.5-1.5V13h-4.5a3.5 3.5 0 0 1-7 0z"/></g></symbol><symbol id="ic-feedback" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 14.5a2 2 0 0 1-2 2H9l-4.5 3.5V6a2 2 0 0 1 2-2h12.5a2 2 0 0 1 2 2z"/><path d="M8.5 10h7M8.5 13h4"/></g></symbol><symbol id="ic-flag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 21V4"/><path d="M5.5 5h11l-2 3.5 2 3.5h-11"/></g></symbol><symbol id="ic-flame" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a6 6 0 0 0 6-6c0-4-3-5.5-4-9-2 2-3.2 3.2-3.2 5.2-1.2-1-1.3-2.2-1.3-3.4C7.5 6.5 6 9.5 6 13a6 6 0 0 0 6 9z"/></g></symbol><symbol id="ic-link" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 13a3 3 0 0 1 0-4l1.5-1.5a3.5 3.5 0 0 1 5 5L14.5 13"/><path d="M14.5 11a3 3 0 0 1 0 4L13 16.5a3.5 3.5 0 0 1-5-5L9.5 10"/></g></symbol><symbol id="ic-meal" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 18h17"/><path d="M5 18a7 7 0 0 1 14 0"/><path d="M12 6.2V8"/><circle cx="12" cy="5" r="1.1"/></g></symbol><symbol id="ic-muscle" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9v6M6.5 6.5v11M17.5 6.5v11M21 9v6M6.5 12h11"/></g></symbol><symbol id="ic-note" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8.5 8h7M8.5 12h7M8.5 16h3.5"/></g></symbol><symbol id="ic-nutrition" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v5M9.5 3v5M8 3v18M7 8a1.2 1.2 0 0 0 2.5 0"/><path d="M16.5 3c-1.4 1.4-2 4-2 6.2 0 1.6 1 2.3 2 2.3M16.5 3v18"/></g></symbol><symbol id="ic-online" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><path d="M12 3.5c2.4 2.3 3.8 5.3 3.8 8.5S14.4 18.2 12 20.5c-2.4-2.3-3.8-5.3-3.8-8.5S9.6 5.8 12 3.5z"/></g></symbol><symbol id="ic-pause" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5v14M15 5v14"/></g></symbol><symbol id="ic-play" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5.5v13l11-6.5z"/></g></symbol><symbol id="ic-progress" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><path d="M6 20v-6M11 20V7M16 20v-9"/></g></symbol><symbol id="ic-refresh" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></g></symbol><symbol id="ic-rest" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h5l-5 7h5"/><path d="M13 4.5h4l-4 5h4"/></g></symbol><symbol id="ic-scan" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8V6a2 2 0 0 1 2-2h2M16.5 4h2a2 2 0 0 1 2 2v2M20.5 16v2a2 2 0 0 1-2 2h-2M7.5 20h-2a2 2 0 0 1-2-2v-2"/><path d="M8 9v6M11 9v6M13.5 9v6M16 9v6"/></g></symbol><symbol id="ic-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></g></symbol><symbol id="ic-settings" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5h8M17.5 7.5h3M3.5 16.5h3M12.5 16.5h8"/><circle cx="14.5" cy="7.5" r="2.8"/><circle cx="9.5" cy="16.5" r="2.8"/></g></symbol><symbol id="ic-sound" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L13 19V5L7.5 9.5z"/><path d="M16.5 9a4 4 0 0 1 0 6"/><path d="M19 6.5a7.5 7.5 0 0 1 0 11"/></g></symbol><symbol id="ic-star" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.85-4.25 4.15 1 5.85L12 17l-5.25 2.75 1-5.85L3.5 9.65l5.9-.85z"/></g></symbol><symbol id="ic-target" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></g></symbol><symbol id="ic-timer" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 13V9"/><path d="M9.5 2.5h5"/><path d="M19 6l1.5-1.5"/></g></symbol><symbol id="ic-tip" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 18.5h5"/><path d="M10 21.5h4"/><path d="M12 3a6 6 0 0 1 4 10.4c-.7.6-1 1.4-1 2.6H9c0-1.2-.3-2-1-2.6A6 6 0 0 1 12 3z"/></g></symbol><symbol id="ic-today" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></g></symbol><symbol id="ic-training" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9v6M6.5 6.5v11M17.5 6.5v11M21 9v6M6.5 12h11"/></g></symbol><symbol id="ic-trophy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 5.5H4.5v1A2.5 2.5 0 0 0 7 9"/><path d="M17 5.5h2.5v1A2.5 2.5 0 0 1 17 9"/><path d="M12 14v3"/><path d="M9 20c0-1.7 1.3-3 3-3s3 1.3 3 3z"/></g></symbol><symbol id="ic-upload" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2.5"/><path d="M12 15V3.5"/><path d="M7.5 8L12 3.5 16.5 8"/></g></symbol><symbol id="ic-warning" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 16H3z"/><path d="M12 10v4"/><path d="M12 17.5v.01"/></g></symbol></svg>
 
 
 <header>
@@ -1222,12 +1321,12 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     </svg>
     <div class="brand-text">
       <div class="logo">IRON<span class="plate" aria-hidden="true"></span>LOG</div>
-      <div class="logo-tag">Plan · Train · Track · <span id="appVersionTag">v25</span></div>
+      <div class="logo-tag"><span class="tagline">Plan · Train · Track</span><span id="appVersionTag">v25</span></div>
     </div>
   </div>
-  <div style="display:flex; align-items:center; gap:14px;">
+  <div style="display:flex; align-items:center; gap:4px;">
     <div class="date" id="todayDate">—</div>
-    <button onclick="openSettings()" style="background:none; border:none; color:var(--text-dim); font-size:20px; cursor:pointer; padding:0;"><svg class="ic"><use href="#ic-settings"/></svg></button>
+    <button class="icon-btn" onclick="openSettings()" aria-label="Einstellungen"><svg class="ic"><use href="#ic-settings"/></svg></button>
   </div>
 </header>
 
@@ -1238,9 +1337,25 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
   <h1 class="view-title">HEUTE</h1>
   <p class="view-subtitle" id="todaySubtitle">Tag wählen oder fortsetzen</p>
 
-  <div id="backupReminder"></div>
   <div id="deloadHint"></div>
+
+  <!-- Das Wichtigste zuerst: das heutige Training -->
+  <div class="card">
+    <div class="day-tabs" id="dayTabs"></div>
+    <div class="card-header">
+      <div class="card-title" id="todayWorkoutName">—</div>
+      <div class="card-meta" id="todayWorkoutMeta"></div>
+    </div>
+    <div class="today-exercises" id="todayExercises"></div>
+    <button class="btn" id="startWorkoutBtn"><svg class="ic"><use href="#ic-play"/></svg> Training starten</button>
+    <div class="garmin-action-row" id="todayGarminRow">
+      <button class="btn btn-secondary btn-small" id="todayGarminPushBtn" onclick="pushActiveWorkoutToGarmin()" style="width:100%;"><svg class="ic"><use href="#ic-upload"/></svg> An Garmin</button>
+      <button class="btn btn-secondary btn-small" id="todayGarminSyncBtn" onclick="syncFromGarminCloud()" style="width:100%;"><svg class="ic"><use href="#ic-download"/></svg> Garmin Sync</button>
+    </div>
+  </div>
+
   <div id="consistencyWidget"></div>
+  <div id="backupReminder"></div>
 
   <div class="stat-grid">
     <div class="stat">
@@ -1255,33 +1370,15 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     </div>
   </div>
 
-  <div class="card">
-    <div class="card-header">
-      <div class="card-title">Heutiges Training</div>
-      <div class="card-meta" id="todayWorkoutName">—</div>
-    </div>
-    <div class="day-tabs" id="dayTabs"></div>
-    <button class="btn" id="startWorkoutBtn"><svg class="ic"><use href="#ic-play"/></svg> Training starten</button>
-    <div class="garmin-action-row">
-      <button class="btn btn-secondary btn-small" id="todayGarminPushBtn" onclick="pushActiveWorkoutToGarmin()" style="width:100%;"><svg class="ic"><use href="#ic-upload"/></svg> An Garmin</button>
-      <button class="btn btn-secondary btn-small" id="todayGarminSyncBtn" onclick="syncFromGarminCloud()" style="width:100%;"><svg class="ic"><use href="#ic-download"/></svg> Garmin Sync</button>
-    </div>
-  </div>
+  <button class="btn btn-secondary" onclick="navigateTo('weight')"><svg class="ic"><use href="#ic-body"/></svg> Gewicht eintragen</button>
+  <div style="height:8px"></div>
+  <button class="btn btn-secondary" onclick="navigateTo('nutrition')"><svg class="ic"><use href="#ic-meal"/></svg> Mahlzeit loggen</button>
 
-  <div class="card">
-    <div class="card-header">
-      <div class="card-title">Schnell-Eingabe</div>
-    </div>
-    <button class="btn btn-secondary" onclick="navigateTo('weight')"><svg class="ic"><use href="#ic-body"/></svg> Gewicht eintragen</button>
-    <div style="height:8px"></div>
-    <button class="btn btn-secondary" onclick="navigateTo('nutrition')"><svg class="ic"><use href="#ic-meal"/></svg> Mahlzeit loggen</button>
+  <div style="text-align:center; margin-top:14px;">
+    <button onclick="openFeedback()" style="background:none; border:none; color:var(--text-dim); font-size:14px; font-weight:600; min-height:44px; padding:0 14px; cursor:pointer;"><svg class="ic"><use href="#ic-feedback"/></svg> Feedback geben</button>
   </div>
-
-  <div id="ownerLine" style="text-align:center; font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--text-faint); margin-top:8px; letter-spacing:0.05em;">
+  <div id="ownerLine" style="text-align:center; font-size:12px; color:var(--text-faint);">
     IRON.LOG
-  </div>
-  <div style="text-align:center; margin-top:10px;">
-    <button onclick="openFeedback()" style="background:none; border:none; color:var(--text-dim); font-family:'JetBrains Mono',monospace; font-size:13px; cursor:pointer; text-decoration:underline;"><svg class="ic"><use href="#ic-feedback"/></svg> Feedback geben</button>
   </div>
 </section>
 
@@ -1307,7 +1404,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
 
   <div class="date-bar">
     <button class="day-nav" onclick="nutShiftDay(-1)" aria-label="Vorheriger Tag">‹</button>
-    <input type="date" id="nutDate" onchange="onNutDateChange()">
+    <input type="date" id="nutDate" aria-label="Datum" onchange="onNutDateChange()">
     <button class="day-nav" onclick="nutShiftDay(1)" aria-label="Nächster Tag">›</button>
     <button class="btn-small btn-ghost" id="nutTodayBtn" onclick="nutritionToToday()">Heute</button>
   </div>
@@ -1340,23 +1437,21 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
   </div>
 
   <button class="btn" onclick="openFoodModal()">+ Lebensmittel hinzufügen</button>
-  <div style="height:8px"></div>
-  <button class="btn btn-secondary" onclick="startScan()"><svg class="ic"><use href="#ic-scan"/></svg> Barcode scannen</button>
-  <div style="height:8px"></div>
-  <button class="btn btn-secondary" onclick="openManual()"><svg class="ic"><use href="#ic-edit"/></svg> Mahlzeit manuell (Makros)</button>
-  <div style="height:8px"></div>
-  <button class="btn btn-secondary" onclick="openGroupsModal()"><svg class="ic"><use href="#ic-meal"/></svg> Mahlzeiten-Gruppen</button>
-  <div style="height:14px"></div>
+  <div class="action-grid">
+    <button type="button" onclick="startScan()"><svg class="ic"><use href="#ic-scan"/></svg>Barcode</button>
+    <button type="button" onclick="openManual()"><svg class="ic"><use href="#ic-edit"/></svg>Makros</button>
+    <button type="button" onclick="openGroupsModal()"><svg class="ic"><use href="#ic-meal"/></svg>Gruppen</button>
+  </div>
 
   <div class="card" id="foodLogCard">
     <div class="card-header">
       <div class="card-title" id="todayFoodTitle">Heute gegessen</div>
-      <div style="display:flex; gap:6px;">
-        <button class="btn btn-small btn-ghost" onclick="saveTodayAsGroup()">Als Gruppe</button>
-        <button class="btn btn-small btn-ghost" onclick="clearTodayNutrition()">Reset</button>
-      </div>
     </div>
     <div id="todayFoodList"></div>
+    <div class="btn-row" id="foodLogActions">
+      <button class="btn-small" onclick="saveTodayAsGroup()">Als Gruppe speichern</button>
+      <button class="btn-small" style="flex:0 1 auto;" onclick="clearTodayNutrition()">Leeren</button>
+    </div>
     <div style="text-align:center; font-size:12px; color:var(--text-faint); margin-top:12px;">‹ wischen, um den Tag zu wechseln ›</div>
   </div>
 
@@ -1415,7 +1510,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
 
 <!-- PROGRESS VIEW -->
 <section class="view" id="view-progress">
-  <h1 class="view-title">PROGRESS</h1>
+  <h1 class="view-title">STATS</h1>
   <p class="view-subtitle">Kraft- & Volumen-Entwicklung</p>
 
   <div id="weeklyReport"></div>
@@ -1423,12 +1518,12 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
   <div class="card">
     <div class="card-header">
       <div class="card-title">Trainingskalender</div>
-      <div class="card-meta">Tippen → ansehen & bewerten</div>
+      <div class="card-meta">Tag antippen</div>
     </div>
     <div class="cal-nav">
-      <button class="btn-small btn-ghost" style="width:auto;" onclick="calPrevMonth()">‹</button>
+      <button class="icon-btn" onclick="calPrevMonth()" aria-label="Vorheriger Monat">‹</button>
       <div class="cal-month" id="calMonthLabel">—</div>
-      <button class="btn-small btn-ghost" style="width:auto;" onclick="calNextMonth()">›</button>
+      <button class="icon-btn" onclick="calNextMonth()" aria-label="Nächster Monat">›</button>
     </div>
     <div class="cal-weekdays"><span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span></div>
     <div class="cal-grid" id="workoutCalendar"></div>
@@ -1443,7 +1538,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
   <div class="card">
     <div class="card-header">
       <div class="card-title">Volumen pro Woche</div>
-      <div class="card-meta">Sätze × Wdh × kg</div>
+      <div class="card-meta">in Tonnen</div>
     </div>
     <div class="chart-container">
       <canvas id="volumeChart"></canvas>
@@ -1466,9 +1561,11 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
 
   <div class="card">
     <div class="card-header">
-      <div class="card-title">Persönliche Bestleistungen</div>
+      <div class="card-title">Bestleistungen</div>
+      <div class="card-meta">Geschätztes 1RM</div>
     </div>
     <div id="prList"></div>
+    <button type="button" class="btn-small" id="prMoreBtn" style="width:100%; margin-top:10px; display:none;" onclick="prShowAll = !prShowAll; renderPrList();"></button>
   </div>
 
   <div class="card" id="cardioSummaryCard" style="display:none;">
@@ -1507,20 +1604,21 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     </div>
     <button class="btn btn-secondary" onclick="exportData()"><svg class="ic"><use href="#ic-download"/></svg> Export (JSON)</button>
     <div style="height:8px"></div>
-    <button class="btn btn-secondary" onclick="exportCsv()"><svg class="ic"><use href="#ic-download"/></svg> Training als CSV (Excel)</button>
-    <div style="height:8px"></div>
-    <button class="btn btn-secondary" onclick="pushActiveWorkoutToGarmin()"><svg class="ic"><use href="#ic-upload"/></svg> Workout an Garmin Connect senden</button>
-    <div style="height:8px"></div>
-    <button class="btn btn-secondary" onclick="syncFromGarminCloud()"><svg class="ic"><use href="#ic-download"/></svg> Trainings von Garmin Connect synchronisieren</button>
-    <div id="garminCloudStatus" style="font-size:12px; color:var(--text-faint); line-height:1.5; margin-top:6px;">
-      Verbinde dein Garmin-Konto unter Einstellungen → Garmin. Funktioniert auch in Firefox auf Android und synct direkt mit deiner Forerunner 245 Music.
-    </div>
-    <div style="height:8px"></div>
     <button class="btn btn-secondary" onclick="document.getElementById('importFile').click()"><svg class="ic"><use href="#ic-upload"/></svg> Import (JSON)</button>
     <input type="file" id="importFile" accept=".json" style="display:none" onchange="importData(event)">
     <div style="height:8px"></div>
-    <button class="btn btn-danger" onclick="resetAll()"><svg class="ic"><use href="#ic-warning"/></svg> Alles zurücksetzen</button>
+    <button class="btn btn-secondary" onclick="exportCsv()"><svg class="ic"><use href="#ic-download"/></svg> Training als CSV (Excel)</button>
+    <div id="statsGarminActions">
+      <div style="height:8px"></div>
+      <button class="btn btn-secondary" onclick="pushActiveWorkoutToGarmin()"><svg class="ic"><use href="#ic-upload"/></svg> An Garmin senden</button>
+      <div style="height:8px"></div>
+      <button class="btn btn-secondary" onclick="syncFromGarminCloud()"><svg class="ic"><use href="#ic-download"/></svg> Von Garmin abrufen</button>
+    </div>
+    <div id="garminCloudStatus" style="font-size:13px; color:var(--text-dim); line-height:1.5; margin-top:12px;">
+      Garmin-Uhr? Verbinde sie in den Einstellungen unter „Garmin“.
+    </div>
   </div>
+  <button type="button" class="btn-small btn-danger-ghost" style="width:100%;" onclick="resetAll()"><svg class="ic"><use href="#ic-warning"/></svg> Alles zurücksetzen</button>
 </section>
 
 </main>
@@ -1537,10 +1635,10 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
   </button>
   <button class="nav-item" data-view="nutrition">
     <div class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3v18M19 3v6a3 3 0 01-6 0V3M16 3v18"/></svg></div>
-    <div class="nav-label">Food</div>
+    <div class="nav-label">Ernährung</div>
   </button>
   <button class="nav-item" data-view="weight">
-    <div class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+    <div class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="6.5" r="3.2"/><path d="M5 20.5c0-4.2 2.9-7.2 7-7.2s7 3 7 7.2"/></svg></div>
     <div class="nav-label">Körper</div>
   </button>
   <button class="nav-item" data-view="progress">
@@ -1553,13 +1651,13 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
 <div class="modal-bg" id="foodModal">
   <div class="modal">
     <div class="modal-title">Lebensmittel</div>
-    <button class="btn btn-secondary btn-small" onclick="closeFoodModal(); startScan();" style="width:100%; margin-bottom:12px;"><svg class="ic"><use href="#ic-scan"/></svg> Barcode scannen</button>
     <div class="food-search">
-      <input type="text" id="foodSearch" placeholder="Suchen (auch online)..." oninput="onFoodSearchInput()" style="width:100%; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px; color: var(--text); font-family: 'JetBrains Mono', monospace;">
+      <input type="search" id="foodSearch" placeholder="Lebensmittel suchen" aria-label="Lebensmittel suchen" autocomplete="off" oninput="onFoodSearchInput()">
+      <button type="button" onclick="closeFoodModal(); startScan();" aria-label="Barcode scannen"><svg class="ic"><use href="#ic-scan"/></svg></button>
     </div>
     <div class="food-list" id="foodList"></div>
     <div style="height:12px"></div>
-    <button class="btn btn-secondary" onclick="closeFoodModal()">Schließen</button>
+    <button class="btn btn-secondary" data-dismiss onclick="closeFoodModal()">Schließen</button>
   </div>
 </div>
 
@@ -1570,7 +1668,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     <div id="reader" style="width:100%; border-radius:12px; overflow:hidden; background:#000; min-height:200px;"></div>
     <div id="scanStatus" class="mono" style="font-size:13px; color:var(--text-dim); text-align:center; margin-top:12px; min-height:18px;">Kamera wird gestartet…</div>
     <div style="height:12px"></div>
-    <button class="btn btn-secondary" onclick="stopScan()">Schließen</button>
+    <button class="btn btn-secondary" data-dismiss onclick="stopScan()">Schließen</button>
   </div>
 </div>
 
@@ -1579,7 +1677,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
   <div class="modal">
     <div class="modal-title" id="dayDetailTitle">—</div>
     <div id="dayDetailBody"></div>
-    <button class="btn btn-secondary" onclick="closeDayDetail()">Schließen</button>
+    <button class="btn btn-secondary" data-dismiss onclick="closeDayDetail()">Schließen</button>
   </div>
 </div>
 
@@ -1591,9 +1689,8 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
       Gewichte und Wiederholungen anpassen oder nach Garmin-Sync nachtragen. Mit <b>↓ alle</b> übernimmst du das Gewicht aus Satz 1 für alle Sätze der Übung.
     </div>
     <div id="editHistBody"></div>
-    <button class="btn" id="saveHistEditBtn" onclick="saveHistoryEdit()">✓ Änderungen speichern</button>
-    <div style="height:8px"></div>
-    <button class="btn btn-secondary" onclick="closeHistoryEdit()">Abbrechen</button>
+    <div class="modal-foot"><button class="btn" id="saveHistEditBtn" onclick="saveHistoryEdit()">✓ Änderungen speichern</button></div>
+    <button class="btn btn-secondary" data-dismiss onclick="closeHistoryEdit()">Abbrechen</button>
   </div>
 </div>
 
@@ -1627,7 +1724,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     </div>
     <button class="btn" onclick="addPortion()">+ Hinzufügen</button>
     <div style="height:8px"></div>
-    <button class="btn btn-secondary" onclick="closePortionModal()">Abbrechen</button>
+    <button class="btn btn-secondary" data-dismiss onclick="closePortionModal()">Abbrechen</button>
   </div>
 </div>
 
@@ -1652,7 +1749,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     </div>
     <button class="btn" onclick="saveEditFood()">✓ Speichern</button>
     <div style="height:8px"></div>
-    <button class="btn btn-secondary" onclick="closeEditFood()">Abbrechen</button>
+    <button class="btn btn-secondary" data-dismiss onclick="closeEditFood()">Abbrechen</button>
   </div>
 </div>
 
@@ -1681,14 +1778,14 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     </div>
     <button class="btn" onclick="confirmFoodCorrect()">✓ Übernehmen</button>
     <div style="height:8px"></div>
-    <button class="btn btn-secondary" onclick="closeFoodCorrect()">Abbrechen</button>
+    <button class="btn btn-secondary" data-dismiss onclick="closeFoodCorrect()">Abbrechen</button>
   </div>
 </div>
 
 <!-- MANUAL MACRO MODAL -->
 <div class="modal-bg" id="manualModal">
   <div class="modal">
-    <div class="modal-title" id="manualTitle">Mahlzeit manuell</div>
+    <div class="modal-title" id="manualTitle">Makros eintragen</div>
     <div style="font-size:14px; color:var(--text-dim); margin-bottom:14px;">
       Makros schätzen (z.B. Restaurant). Die kcal werden automatisch berechnet.
     </div>
@@ -1711,7 +1808,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
       </div>
     </div>
     <div class="input-group">
-      <label>kcal direkt (optional – überschreibt die Makro-Berechnung, z.B. Restaurant-Schätzung)</label>
+      <label>Kalorien selbst angeben (optional)</label>
       <input type="number" id="manKcalDirect" inputmode="numeric" placeholder="leer = aus Makros berechnet" oninput="updateManualPreview()">
     </div>
     <div class="input-group">
@@ -1726,12 +1823,12 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
       </select>
     </div>
     <div style="text-align:center; background:var(--accent-soft); border-radius:12px; padding:12px; margin-bottom:14px;">
-      <div style="font-size:12px; color:var(--text-dim); font-weight:600;">VORSCHAU</div>
+      <div style="font-size:12px; color:var(--text-dim); font-weight:600;">Vorschau</div>
       <div class="mono" id="manKcalPreview" style="font-family:'Sora',sans-serif; font-weight:700; font-size:26px; color:var(--accent);">0 kcal</div>
     </div>
     <button class="btn" onclick="addManual()">+ Hinzufügen</button>
     <div style="height:8px"></div>
-    <button class="btn btn-secondary" onclick="closeManual()">Abbrechen</button>
+    <button class="btn btn-secondary" data-dismiss onclick="closeManual()">Abbrechen</button>
   </div>
 </div>
 
@@ -1753,7 +1850,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     <div id="saveGroupList" style="max-height:300px; overflow-y:auto; margin-bottom:12px;"></div>
     <button class="btn" onclick="confirmSaveGroup()">✓ Gruppe speichern</button>
     <div style="height:8px"></div>
-    <button class="btn btn-secondary" onclick="closeSaveGroupModal()">Abbrechen</button>
+    <button class="btn btn-secondary" data-dismiss onclick="closeSaveGroupModal()">Abbrechen</button>
   </div>
 </div>
 
@@ -1762,7 +1859,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
   <div class="modal">
     <div class="modal-title" id="exInfoTitle">Bestwerte</div>
     <div id="exInfoBody"></div>
-    <button class="btn btn-secondary" onclick="closeExerciseInfo()">Schließen</button>
+    <button class="btn btn-secondary" data-dismiss onclick="closeExerciseInfo()">Schließen</button>
   </div>
 </div>
 
@@ -1771,12 +1868,12 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
   <div class="modal">
     <div class="modal-title" id="noteTitle">Notiz</div>
     <div class="input-group">
-      <label>Deine Notiz (wird nächste Woche bei dieser Übung angezeigt)</label>
-      <textarea id="noteText" rows="4" placeholder="z.B. Bei 80kg Schulter gespürt → enger greifen / Maschine X war besetzt / Griff anpassen" style="width:100%; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px; color: var(--text); font-family: 'Manrope', sans-serif; font-size: 15px; resize: vertical;"></textarea>
+      <label>Wird bei dieser Übung immer angezeigt</label>
+      <textarea id="noteText" rows="4" placeholder="z.B. Sitz auf Stufe 4, Griff enger"></textarea>
     </div>
     <button class="btn" onclick="saveNote()">✓ Speichern</button>
     <div style="height:8px"></div>
-    <button class="btn btn-secondary" onclick="closeNotesModal()">Abbrechen</button>
+    <button class="btn btn-secondary" data-dismiss onclick="closeNotesModal()">Abbrechen</button>
   </div>
 </div>
 
@@ -1784,10 +1881,10 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
 <div class="modal-bg" id="exerciseEditModal">
   <div class="modal">
     <div class="modal-title" id="exEditModalTitle">Übung tauschen</div>
-    <div id="exEditQuickAlt" style="margin-bottom:10px; display:none;"></div>
+    <div id="exEditQuickAlt" style="margin:-8px 0 14px; display:none;"></div>
     <div class="input-group">
-      <label>Übung suchen oder frei eingeben</label>
-      <input type="text" id="exEditSearch" placeholder="z.B. Schrägbankdrücken, Kabelrudern, Dips…" oninput="renderExercisePicker()">
+      <label>Übung suchen</label>
+      <input type="text" id="exEditSearch" placeholder="z.B. Kabelrudern" oninput="renderExercisePicker()">
     </div>
     <div class="ex-pick-list" id="exPickList"></div>
     <div class="input-group">
@@ -1808,10 +1905,10 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
       <div class="input-group">
         <label>Typ</label>
         <select id="exEditType" onchange="onExerciseTypeChange()">
-          <option value="strength">Kraft (kg × Wdh.)</option>
-          <option value="bodyweight">Körpergewicht (Wdh.)</option>
-          <option value="timed">Halten / Zeit (Sek.)</option>
-          <option value="cardio">Kardio (Min / km)</option>
+          <option value="strength">Kraft</option>
+          <option value="bodyweight">Körpergewicht</option>
+          <option value="timed">Halten (Zeit)</option>
+          <option value="cardio">Kardio</option>
         </select>
       </div>
       <div class="input-group">
@@ -1830,15 +1927,11 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
       </select>
     </div>
     <div class="input-group" style="margin-top:4px;">
-      <div style="display:flex; align-items:center; gap:10px;">
-        <input type="checkbox" id="exEditPersistPlan" style="width:auto; transform:scale(1.3);">
-        <label for="exEditPersistPlan" style="margin:0; font-size:13.5px; color:var(--text-dim); cursor:pointer;">Auch dauerhaft im aktiven Plan speichern</label>
-      </div>
+      <label class="check-row"><input type="checkbox" id="exEditPersistPlan"><span>Auch dauerhaft im aktiven Plan speichern</span></label>
     </div>
-    <button class="btn" id="exEditConfirmBtn" onclick="confirmExerciseEdit()">✓ Übernehmen</button>
-    <div style="height:8px"></div>
+    <div class="modal-foot"><button class="btn" id="exEditConfirmBtn" onclick="confirmExerciseEdit()">✓ Übernehmen</button></div>
     <button class="btn btn-secondary btn-danger-ghost" id="exEditRemoveBtn" style="display:none; margin-bottom:8px;" onclick="removeCurrentEditExercise()">Übung aus Training entfernen</button>
-    <button class="btn btn-secondary" onclick="closeExerciseModal()">Abbrechen</button>
+    <button class="btn btn-secondary" data-dismiss onclick="closeExerciseModal()">Abbrechen</button>
   </div>
 </div>
 
@@ -1861,7 +1954,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     </div>
     <div id="plateResult" style="margin:6px 0 12px;"></div>
     <div id="warmupResult" style="margin-bottom:12px;"></div>
-    <button class="btn btn-secondary" onclick="closePlateCalc()">Schließen</button>
+    <button class="btn btn-secondary" data-dismiss onclick="closePlateCalc()">Schließen</button>
   </div>
 </div>
 
@@ -1870,7 +1963,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
   <div class="modal">
     <div class="modal-title">Einstellungen</div>
 
-    <div style="font-family:'Sora'; font-size:18px; letter-spacing:0.04em; margin-bottom:10px; color:var(--accent);">Profil</div>
+    <h3 class="settings-h">Profil</h3>
     <div class="input-group">
       <label>Name</label>
       <input type="text" id="pfName" placeholder="Dein Name">
@@ -1915,110 +2008,37 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
       </select>
     </div>
     <button class="btn btn-small" onclick="saveProfile()" style="width:100%;">Profil & Makros speichern</button>
-    <div id="targetPreview" class="mono" style="font-size:12px; color:var(--text-dim); text-align:center; margin-top:8px;"></div>
+    <div id="targetPreview" style="text-wrap:balance; font-size:13px; color:var(--text-dim); text-align:center; margin-top:8px;"></div>
 
-    <div style="border-top:1px solid var(--border); margin:18px 0;"></div>
-    <div style="font-family:'Sora'; font-size:18px; letter-spacing:0.04em; margin-bottom:10px; color:var(--accent);">Trainingsplan</div>
+    <h3 class="settings-h">Trainingsplan</h3>
     <button class="btn btn-secondary btn-small" onclick="closeSettings(); openPlansModal();" style="width:100%;">Pläne verwalten / importieren</button>
 
-    <div style="border-top:1px solid var(--border); margin:18px 0;"></div>
-    <div style="font-family:'Sora'; font-size:18px; letter-spacing:0.04em; margin-bottom:10px; color:var(--accent);">Garmin</div>
-    <div id="garminConnBadge" class="garmin-conn" data-state="unknown">
-      <span class="garmin-conn-dot"></span>
-      <span id="garminLoginState">Nicht verbunden</span>
-    </div>
-
-    <form id="garminLoginForm" onsubmit="event.preventDefault(); connectGarminAccount();" autocomplete="on">
-      <div class="input-group">
-        <label>Garmin Connect E-Mail</label>
-        <input type="email" id="garminLoginEmail" autocomplete="username" placeholder="name@example.com">
-      </div>
-      <div class="input-group">
-        <label>Garmin Connect Passwort</label>
-        <input type="password" id="garminLoginPassword" autocomplete="current-password">
-      </div>
-      <div id="garminMfaGroup" class="input-group" style="display:none;">
-        <label>2FA-Code (per E-Mail/App erhalten)</label>
-        <input type="text" id="garminMfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10">
-      </div>
-      <button type="submit" id="garminLoginBtn" class="btn btn-small" style="width:100%;">Mit Garmin verbinden</button>
-      <div style="font-size:11.5px; color:var(--text-dim); line-height:1.5; margin-top:8px;">
-        E-Mail und Passwort gehen nur an deinen eigenen Worker und werden weder dort noch in der App gespeichert. Der Worker behält nur die Garmin-Tokens und erneuert sie selbst.
-      </div>
-    </form>
-    <button type="button" id="garminLogoutBtn" class="btn btn-secondary btn-small" onclick="disconnectGarminAccount()" style="width:100%; display:none;">Garmin-Konto abmelden</button>
-
-    <div class="input-group" style="margin-top:14px;">
-      <label>Kalender-Planung beim Senden</label>
-      <select id="setGarminScheduleMode" onchange="saveGarminSyncSettings()">
-        <option value="today">Heute im Garmin-Kalender einplanen</option>
-        <option value="tomorrow">Morgen im Garmin-Kalender einplanen</option>
-        <option value="none">Nicht automatisch einplanen</option>
-      </select>
-    </div>
+    <h3 class="settings-h">Wochenziel</h3>
     <div class="input-group">
-      <div style="display:flex; align-items:center; gap:12px;">
-        <input type="checkbox" id="setGarminUpdateExisting" onchange="saveGarminSyncSettings()" style="width:auto; transform:scale(1.4);">
-        <span style="font-size:14px; color:var(--text-dim);">Bestehendes Garmin-Workout aktualisieren (keine Duplikate)</span>
-      </div>
-    </div>
-    <div class="input-group">
-      <div style="display:flex; align-items:center; gap:12px;">
-        <input type="checkbox" id="setGarminIncludeCardio" onchange="saveGarminSyncSettings()" style="width:auto; transform:scale(1.4);">
-        <span style="font-size:14px; color:var(--text-dim);">Auch Cardio- &amp; WOD-Aktivitäten beim Sync importieren</span>
-      </div>
-    </div>
-    <div id="garminSettingsStatus" style="font-size:12.5px; color:var(--text-dim); line-height:1.5;"></div>
-
-    <details id="garminWorkerDetails" class="garmin-worker" style="margin-top:12px;">
-      <summary>Worker-Verbindung (Cloudflare)</summary>
-      <div style="font-size:12px; color:var(--text-dim); line-height:1.5; margin:8px 0 10px;">
-        Dein persönlicher Cloudflare Worker verbindet IRON.LOG mit Garmin Connect. Nur einmal einrichten.
-      </div>
-      <div class="input-group">
-        <label>Worker-URL</label>
-        <input type="url" id="setGarminWorkerUrl" placeholder="https://ironlog-garmin-sync.dein-name.workers.dev" onchange="saveGarminSyncSettings()">
-      </div>
-      <div class="input-group">
-        <label>Persönliches Sync-Token</label>
-        <input type="password" id="setGarminWorkerToken" placeholder="IRONLOG_SYNC_TOKEN" onchange="saveGarminSyncSettings()">
-      </div>
-      <button class="btn btn-secondary btn-small" onclick="testGarminSyncConnection()" style="width:100%;">Verbindung prüfen</button>
-    </details>
-
-    <div style="border-top:1px solid var(--border); margin:18px 0;"></div>
-    <div style="font-family:'Sora'; font-size:18px; letter-spacing:0.04em; margin-bottom:10px; color:var(--accent);">Anzeige</div>
-    <div class="input-group">
-      <label>Textgröße</label>
-      <select id="setTextScale" onchange="updateTextScale()">
-        <option value="1">Normal</option>
-        <option value="1.1">Groß (+10 %)</option>
-        <option value="1.2">Sehr groß (+20 %)</option>
-      </select>
-    </div>
-
-    <div style="border-top:1px solid var(--border); margin:18px 0;"></div>
-    <div style="font-family:'Sora'; font-size:18px; letter-spacing:0.04em; margin-bottom:10px; color:var(--accent);">Wochenziel</div>
-    <div class="input-group">
-      <label>Einheiten pro Woche (leer = automatisch aus aktivem Plan)</label>
+      <label>Einheiten pro Woche (leer = Tage im Plan)</label>
       <input type="number" id="setWeeklyGoal" min="1" max="7" inputmode="numeric" placeholder="auto" onchange="updateWeeklyGoal()">
     </div>
 
-    <div style="border-top:1px solid var(--border); margin:18px 0;"></div>
-    <div style="font-family:'Sora'; font-size:18px; letter-spacing:0.04em; margin-bottom:10px; color:var(--accent);">Training</div>
+    <h3 class="settings-h">Training</h3>
     <div class="input-group">
-      <label>Tastatur im Training automatisch ausblenden nach (Sekunden, 0 = aus)</label>
+      <label>Tastatur ausblenden nach (Sekunden, 0 = nie)</label>
       <input type="number" id="setKbHide" min="0" max="60" step="1" inputmode="numeric" onchange="updateKbAutoHide()">
-      <div style="font-size:12.5px; color:var(--text-faint); margin-top:6px;">Blendet die Tastatur aus, wenn du so lange nichts eintippst – damit der Pausen-Timer sichtbar bleibt.</div>
+      <div style="font-size:12.5px; color:var(--text-faint); margin-top:6px;">Zählt ab der letzten Eingabe. So siehst du den Pausen-Timer wieder.</div>
     </div>
 
-    <div style="border-top:1px solid var(--border); margin:18px 0;"></div>
-    <div style="font-family:'Sora'; font-size:18px; letter-spacing:0.04em; margin-bottom:10px; color:var(--accent);">Kalorien-Cycling</div>
+    <h3 class="settings-h">Signalton</h3>
     <div class="input-group">
-      <div style="display:flex; align-items:center; gap:12px;">
-        <input type="checkbox" id="setCycling" onchange="updateSettings()" style="width:auto; transform:scale(1.4);">
-        <span style="font-size:14px; color:var(--text-dim);">Mehr kcal an Trainingstagen, weniger an Ruhetagen</span>
-      </div>
+      <label class="check-row"><input type="checkbox" id="setSound" onchange="updateSettings()"><span>Ton bei Pausen-Ende abspielen</span></label>
+    </div>
+    <div class="input-group">
+      <label>Lautstärke: <span id="volLabel" class="mono">50%</span></label>
+      <input type="range" id="setVolume" min="0" max="100" value="50" oninput="onVolumeInput()" onchange="updateSettings()" style="width:100%;">
+    </div>
+    <button class="btn btn-secondary btn-small" onclick="playBeep()" style="width:100%;"><svg class="ic"><use href="#ic-sound"/></svg> Ton testen</button>
+
+    <h3 class="settings-h">Kalorien-Cycling</h3>
+    <div class="input-group">
+      <label class="check-row"><input type="checkbox" id="setCycling" onchange="updateSettings()"><span>Mehr kcal an Trainingstagen, weniger an Ruhetagen</span></label>
     </div>
     <div class="input-group">
       <label>Aufschlag am Trainingstag: <span id="bumpLabel" class="mono">250</span> kcal</label>
@@ -2027,13 +2047,9 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     <div id="cyclingInfo" style="font-size:13px; color:var(--text-dim); line-height:1.5;"></div>
 
     <div id="cycleSection">
-      <div style="border-top:1px solid var(--border); margin:18px 0;"></div>
-      <div style="font-family:'Sora'; font-size:18px; letter-spacing:0.04em; margin-bottom:10px; color:var(--accent);">Zyklustraining</div>
+      <h3 class="settings-h">Zyklustraining</h3>
       <div class="input-group">
-        <div style="display:flex; align-items:center; gap:12px;">
-          <input type="checkbox" id="setCycleTraining" onchange="updateCycleSettings()" style="width:auto; transform:scale(1.4);">
-          <span style="font-size:14px; color:var(--text-dim);">Plan automatisch nach Zyklusphase umschalten (2 Pläne)</span>
-        </div>
+        <label class="check-row"><input type="checkbox" id="setCycleTraining" onchange="updateCycleSettings()"><span>Plan automatisch nach Zyklusphase umschalten (2 Pläne)</span></label>
       </div>
       <div id="cycleFields" style="display:none;">
         <div class="input-group">
@@ -2053,31 +2069,85 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
       </div>
     </div>
 
-    <div style="border-top:1px solid var(--border); margin:18px 0;"></div>
-    <div style="font-family:'Sora'; font-size:18px; letter-spacing:0.04em; margin-bottom:10px; color:var(--accent);">Signalton</div>
+    <h3 class="settings-h">Anzeige</h3>
     <div class="input-group">
-      <div style="display:flex; align-items:center; gap:12px;">
-        <input type="checkbox" id="setSound" onchange="updateSettings()" style="width:auto; transform:scale(1.4);">
-        <span style="font-size:14px; color:var(--text-dim);">Ton bei Pausen-Ende abspielen</span>
-      </div>
+      <label>Textgröße</label>
+      <select id="setTextScale" onchange="updateTextScale()">
+        <option value="1">Normal</option>
+        <option value="1.1">Groß (+10 %)</option>
+        <option value="1.2">Sehr groß (+20 %)</option>
+      </select>
     </div>
-    <div class="input-group">
-      <label>Lautstärke: <span id="volLabel" class="mono">50%</span></label>
-      <input type="range" id="setVolume" min="0" max="100" value="50" oninput="onVolumeInput()" onchange="updateSettings()" style="width:100%;">
-    </div>
-    <button class="btn btn-secondary btn-small" onclick="playBeep()" style="width:100%;"><svg class="ic"><use href="#ic-sound"/></svg> Ton testen</button>
 
-    <div style="border-top:1px solid var(--border); margin:18px 0;"></div>
+    <h3 class="settings-h">Garmin</h3>
+    <div id="garminConnBadge" class="garmin-conn" data-state="unknown">
+      <span class="garmin-conn-dot"></span>
+      <span id="garminLoginState">Nicht verbunden</span>
+    </div>
+
+    <form id="garminLoginForm" onsubmit="event.preventDefault(); connectGarminAccount();" autocomplete="on">
+      <div class="input-group">
+        <label>Garmin Connect E-Mail</label>
+        <input type="email" id="garminLoginEmail" autocomplete="username" placeholder="name@example.com">
+      </div>
+      <div class="input-group">
+        <label>Garmin Connect Passwort</label>
+        <input type="password" id="garminLoginPassword" autocomplete="current-password">
+      </div>
+      <div id="garminMfaGroup" class="input-group" style="display:none;">
+        <label>2FA-Code (per E-Mail/App erhalten)</label>
+        <input type="text" id="garminMfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10">
+      </div>
+      <button type="submit" id="garminLoginBtn" class="btn btn-small" style="width:100%;">Mit Garmin verbinden</button>
+      <div style="font-size:12.5px; color:var(--text-dim); line-height:1.5; margin-top:8px;">
+        E-Mail und Passwort gehen nur an deinen eigenen Worker und werden weder dort noch in der App gespeichert. Der Worker behält nur die Garmin-Tokens und erneuert sie selbst.
+      </div>
+    </form>
+    <button type="button" id="garminLogoutBtn" class="btn btn-secondary btn-small" onclick="disconnectGarminAccount()" style="width:100%; display:none;">Garmin-Konto abmelden</button>
+
+    <div class="input-group" style="margin-top:14px;">
+      <label>Kalender-Planung beim Senden</label>
+      <select id="setGarminScheduleMode" onchange="saveGarminSyncSettings()">
+        <option value="today">Heute im Garmin-Kalender einplanen</option>
+        <option value="tomorrow">Morgen im Garmin-Kalender einplanen</option>
+        <option value="none">Nicht automatisch einplanen</option>
+      </select>
+    </div>
+    <div class="input-group">
+      <label class="check-row"><input type="checkbox" id="setGarminUpdateExisting" onchange="saveGarminSyncSettings()"><span>Bestehendes Garmin-Workout aktualisieren (keine Duplikate)</span></label>
+    </div>
+    <div class="input-group">
+      <label class="check-row"><input type="checkbox" id="setGarminIncludeCardio" onchange="saveGarminSyncSettings()"><span>Auch Cardio- &amp; WOD-Aktivitäten beim Sync importieren</span></label>
+    </div>
+    <div id="garminSettingsStatus" style="font-size:12.5px; color:var(--text-dim); line-height:1.5;"></div>
+
+    <details id="garminWorkerDetails" class="garmin-worker" style="margin-top:12px;">
+      <summary>Worker-Verbindung (Cloudflare)</summary>
+      <div style="font-size:12px; color:var(--text-dim); line-height:1.5; margin:8px 0 10px;">
+        Dein persönlicher Cloudflare Worker verbindet IRON.LOG mit Garmin Connect. Nur einmal einrichten.
+      </div>
+      <div class="input-group">
+        <label>Worker-URL</label>
+        <input type="url" id="setGarminWorkerUrl" placeholder="https://ironlog-garmin-sync.dein-name.workers.dev" onchange="saveGarminSyncSettings()">
+      </div>
+      <div class="input-group">
+        <label>Persönliches Sync-Token</label>
+        <input type="password" id="setGarminWorkerToken" placeholder="IRONLOG_SYNC_TOKEN" onchange="saveGarminSyncSettings()">
+      </div>
+      <button class="btn btn-secondary btn-small" onclick="testGarminSyncConnection()" style="width:100%;">Verbindung prüfen</button>
+    </details>
+
+    <div style="border-top:1px solid var(--border); margin:24px 0 18px;"></div>
     <button class="btn btn-secondary btn-small" onclick="openFeedback()" style="width:100%;"><svg class="ic"><use href="#ic-feedback"/></svg> Feedback geben</button>
 
     <div style="height:16px"></div>
-    <div style="border-top:1px solid var(--border); padding-top:14px; font-family:'JetBrains Mono',monospace; font-size:13px; color:var(--text-dim);">
+    <div style="font-size:13px; line-height:1.6; color:var(--text-dim);">
       Besitzer: <span id="settingsOwner" style="color:var(--text);">—</span><br>
       IRON.LOG <span id="settingsVersion" style="color:var(--accent);">v25</span> — Hypertrophy Tracker<br>
-      <span style="font-size:11px; color:var(--text-faint);">Nährwerte: BLS 4.0 (Max Rubner-Institut, CC BY 4.0) &amp; Open Food Facts</span>
+      <span style="font-size:12px; color:var(--text-faint);">Nährwerte: BLS 4.0 (Max Rubner-Institut, CC BY 4.0) &amp; Open Food Facts</span>
     </div>
     <div style="height:16px"></div>
-    <button class="btn" onclick="closeSettings()">Fertig</button>
+    <button class="btn" data-dismiss onclick="closeSettings()">Fertig</button>
   </div>
 </div>
 
@@ -2086,11 +2156,11 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
   <div class="modal">
     <div class="modal-title"><svg class="ic"><use href="#ic-meal"/></svg> Mahlzeiten-Gruppen</div>
     <div style="font-size:14px; color:var(--text-dim); margin-bottom:14px;">
-      Tippe eine Gruppe an, um alle enthaltenen Lebensmittel auf einmal zu „heute" hinzuzufügen. Neue Gruppen erstellst du über „Als Gruppe" bei „Heute gegessen".
+      Tippe eine Gruppe an, um alles daraus auf einmal einzutragen. Neue Gruppen speicherst du aus einem Tag in der Ernährung.
     </div>
     <div id="groupsList"></div>
     <div style="height:12px"></div>
-    <button class="btn btn-secondary" onclick="closeGroupsModal()">Schließen</button>
+    <button class="btn btn-secondary" data-dismiss onclick="closeGroupsModal()">Schließen</button>
   </div>
 </div>
 
@@ -2110,7 +2180,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     <div style="height:8px"></div>
     <button class="btn btn-secondary btn-small" onclick="exportActivePlan()" style="width:100%;"><svg class="ic"><use href="#ic-download"/></svg> Aktiven Plan exportieren</button>
     <div style="height:14px"></div>
-    <button class="btn btn-secondary" onclick="backToSettings()">← Zurück zu Einstellungen</button>
+    <button class="btn btn-secondary" data-dismiss onclick="backToSettings()">← Zurück zu Einstellungen</button>
   </div>
 </div>
 
@@ -2252,7 +2322,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
       <input type="text" id="aiAvoid" placeholder="z.B. keine Linsen, laktosefrei, kein Schwein" oninput="refreshAiPrompt()">
     </div>
 
-    <label style="display:block; font-size:13px; color:var(--text-dim); font-weight:600; margin:6px 0 7px;">Dein fertiger Prompt</label>
+    <label for="aiPromptText" style="display:block; font-size:13px; color:var(--text-dim); font-weight:600; margin:6px 0 7px;">Dein fertiger Prompt</label>
     <textarea id="aiPromptText" readonly rows="8" style="width:100%; background:var(--bg-inset); border:1px solid var(--border); border-radius:12px; padding:12px; color:var(--text); font-family:'JetBrains Mono',monospace; font-size:13px; line-height:1.5; resize:vertical;"></textarea>
     <div style="height:10px"></div>
     <button class="btn" onclick="copyAiPrompt()"><svg class="ic"><use href="#ic-copy"/></svg> Prompt kopieren</button>
@@ -2261,7 +2331,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
       Tipp: Wenn die KI Text drumherum ausgibt, sag ihr „gib mir nur das reine JSON, ohne Erklärung".
     </div>
     <div style="height:14px"></div>
-    <button class="btn btn-secondary" onclick="backToPlans()">← Zurück zu Pläne</button>
+    <button class="btn btn-secondary" data-dismiss onclick="backToPlans()">← Zurück zu den Plänen</button>
   </div>
 </div>
 
@@ -2284,7 +2354,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
       Der verfeinerte Plan wird als neuer Plan importiert und aktiviert – dein alter bleibt erhalten.
     </div>
     <div style="height:14px"></div>
-    <button class="btn btn-secondary" onclick="backToPlans()">← Zurück zu Pläne</button>
+    <button class="btn btn-secondary" data-dismiss onclick="backToPlans()">← Zurück zu den Plänen</button>
   </div>
 </div>
 <div class="modal-bg" id="feedbackModal">
@@ -2304,7 +2374,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     </div>
     <div class="input-group">
       <label>Deine Nachricht</label>
-      <textarea id="fbMessage" rows="4" placeholder="z.B. Ich würde mir wünschen, dass…" style="width:100%; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:12px; color:var(--text); font-family:'Manrope',sans-serif; font-size:15px; resize:vertical;"></textarea>
+      <textarea id="fbMessage" rows="4" placeholder="z.B. Ich würde mir wünschen, dass…"></textarea>
     </div>
     <div class="input-group">
       <label>Name (optional)</label>
@@ -2312,7 +2382,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
     </div>
     <button class="btn" onclick="submitFeedback()">Senden</button>
     <div style="height:8px"></div>
-    <button class="btn btn-secondary" onclick="closeFeedback()">Abbrechen</button>
+    <button class="btn btn-secondary" data-dismiss onclick="closeFeedback()">Abbrechen</button>
   </div>
 </div>
 
@@ -2337,7 +2407,7 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
       <div class="onb-num">1</div>
       <div style="flex:1; min-width:0;">
         <div class="onb-title">Profil ausfüllen</div>
-        <div class="onb-sub">Größe, Gewicht, Ziel – daraus berechnen sich deine kcal.</div>
+        <div class="onb-sub">Aus Größe, Gewicht und Ziel ergeben sich deine Kalorien.</div>
       </div>
       <button class="btn btn-small" style="width:auto;" onclick="openSettings()">Öffnen</button>
     </div>
@@ -2345,17 +2415,17 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
       <div class="onb-num">2</div>
       <div style="flex:1; min-width:0;">
         <div class="onb-title">Plan mit KI erstellen</div>
-        <div class="onb-sub">Maske ausfüllen → Prompt kopieren → bei deiner KI einfügen.</div>
+        <div class="onb-sub">Fragen beantworten, Text kopieren und bei deiner KI einfügen.</div>
       </div>
-      <button class="btn btn-small" style="width:auto;" onclick="openAiPlanModal()"><svg class="ic"><use href="#ic-ai"/></svg> Start</button>
+      <button class="btn btn-small btn-secondary" style="width:auto;" onclick="openAiPlanModal()">Starten</button>
     </div>
     <div class="onb-step">
       <div class="onb-num">3</div>
       <div style="flex:1; min-width:0;">
         <div class="onb-title">Plan importieren</div>
-        <div class="onb-sub">Die erzeugte .json-Datei hier laden – fertig.</div>
+        <div class="onb-sub">Die Datei laden, die dir die KI erstellt.</div>
       </div>
-      <button class="btn btn-small btn-secondary" style="width:auto;" onclick="document.getElementById('planImportFile').click()">Import</button>
+      <button class="btn btn-small btn-secondary" style="width:auto;" onclick="document.getElementById('planImportFile').click()">Laden</button>
     </div>
 
     <button class="btn btn-ghost" style="margin-top:22px;" onclick="useExamplePlan()">oder Beispielplan ausprobieren</button>
@@ -2366,8 +2436,8 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
   <div class="wf-top">
     <div class="wf-label" id="wodFocusLabel">WOD</div>
     <div class="wf-top-btns">
-      <button id="wfPauseBtn" onclick="toggleWodFocusPause()"><svg class="ic"><use href="#ic-pause"/></svg></button>
-      <button onclick="exitWodFocus()"><svg class="ic"><use href="#ic-close"/></svg></button>
+      <button id="wfPauseBtn" aria-label="Pause" onclick="toggleWodFocusPause()"><svg class="ic"><use href="#ic-pause"/></svg></button>
+      <button aria-label="Schließen" onclick="exitWodFocus()"><svg class="ic"><use href="#ic-close"/></svg></button>
     </div>
   </div>
   <div class="wf-body" id="wodFocusBody"></div>
@@ -2989,6 +3059,27 @@ function fmtDateShort(s) {
   const d = new Date(s);
   return d.toLocaleDateString('de-DE', { day:'2-digit', month:'2-digit'});
 }
+// Zahl in deutscher Schreibweise (Komma) für Anzeigen
+const fmtMacros = t => `${t.protein} g Protein, ${t.fat} g Fett, ${t.carbs} g KH`;
+const fmtTargets = t => `${t.kcal} kcal: ${fmtMacros(t)}`;
+function fmtNum(n, digits = 1) {
+  return Number(n).toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+// Gewichte und Nährwerte: Komma nur, wenn nötig (98 kg, aber 100,5 kg)
+const fmtVal = n => Number(n).toLocaleString('de-DE', { maximumFractionDigits: 2 });
+function garminReady() {
+  const gs = state.settings.garminSync || {};
+  return !!(gs.workerUrl && gs.token);
+}
+// Tagesauswahl: aktiver Tag wird immer sichtbar in die Mitte gerückt
+function centerActiveTab(tabs) {
+  const a = tabs.querySelector('.day-tab.active');
+  if (a) tabs.scrollLeft = a.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - a.offsetWidth) / 2;
+}
+function daysAgoText(ds) {
+  const n = Math.round((new Date(todayStr() + 'T12:00:00') - new Date(ds + 'T12:00:00')) / 86400000);
+  return n <= 0 ? 'heute' : n === 1 ? 'gestern' : `vor ${n} Tagen`;
+}
 function showToast(msg, isError=false) {
   const t = document.getElementById('toast');
   t.textContent = msg;
@@ -3069,12 +3160,12 @@ function renderBackupReminder() {
   if (!backupDue()) { el.innerHTML = ''; return; }
   const days = state.lastExport ? Math.floor((Date.now() - state.lastExport) / 86400000) : null;
   el.innerHTML = `
-    <div class="card" style="border:1px solid var(--accent); background:var(--accent-soft);">
-      <div style="font-size:14px; margin-bottom:10px;"><svg class="ic"><use href="#ic-backup"/></svg> ${days != null ? `Dein letztes Backup ist ${days} Tage her.` : 'Du hast noch kein Backup deiner Daten erstellt.'}
-      Deine Daten liegen nur lokal im Browser – ein Export schützt vor Verlust.</div>
-      <div style="display:flex; gap:8px;">
-        <button class="btn-small" style="flex:1;" onclick="exportData()"><svg class="ic"><use href="#ic-download"/></svg> Jetzt sichern</button>
-        <button class="btn-small btn-ghost" style="flex:1;" onclick="dismissBackupReminder()">Später</button>
+    <div class="card">
+      <div style="font-size:14px; margin-bottom:12px;">${days != null ? `Dein letztes Backup ist ${days} Tage her.` : 'Du hast noch kein Backup.'}
+      Deine Daten liegen nur auf diesem Gerät.</div>
+      <div class="btn-row">
+        <button class="btn-small" style="border-color:var(--accent); color:var(--accent);" onclick="exportData()"><svg class="ic"><use href="#ic-download"/></svg> Jetzt sichern</button>
+        <button class="btn-small" onclick="dismissBackupReminder()">Später</button>
       </div>
     </div>`;
 }
@@ -3199,9 +3290,9 @@ function renderConsistency() {
   const done = c.thisCount >= c.goal;
   el.innerHTML = `
     <div class="card">
-      <div style="display:flex; justify-content:space-between; align-items:baseline;">
-        <div style="font-size:14px;"><svg class="ic"><use href="#ic-target"/></svg> Diese Woche: <b style="color:${done ? '#4caf50' : 'var(--text)'};">${c.thisCount}/${c.goal}</b> Einheiten${done ? ' ✓' : ''}</div>
-        <div class="mono" style="font-size:13px; color:${c.streak > 0 ? 'var(--accent)' : 'var(--text-faint)'};"><svg class="ic"><use href="#ic-flame"/></svg> ${c.streak} Wochen-Serie</div>
+      <div class="cons-head">
+        <div><b style="color:${done ? 'var(--success)' : 'var(--text)'};">${c.thisCount} von ${c.goal}</b> Einheiten diese Woche</div>
+        ${c.streak > 0 ? `<div style="color:var(--accent); font-weight:600; white-space:nowrap;"><svg class="ic"><use href="#ic-flame"/></svg> ${c.streak} ${c.streak === 1 ? 'Woche' : 'Wochen'}</div>` : ''}
       </div>
       <div class="cons-week">
         ${c.days.map((d, i) => `<div class="cons-day ${d.trained ? 'trained' : ''} ${d.isToday ? 'today' : ''}"><div class="cd-dot"></div><div class="cd-lbl">${lbls[i]}</div></div>`).join('')}
@@ -3234,22 +3325,22 @@ function renderToday() {
   renderConsistency();
   // Date
   document.getElementById('todayDate').textContent =
-    new Date().toLocaleDateString('de-DE', { weekday:'short', day:'2-digit', month:'short'}).toUpperCase();
+    new Date().toLocaleDateString('de-DE', { weekday:'short', day:'numeric', month:'short'});
 
   // Weight stat
   const wts = state.weights;
   const last = wts[wts.length-1];
   const avg = rollingAvg(wts, 7);
   document.getElementById('statWeight').innerHTML =
-    last ? `${last.kg.toFixed(1)}<span class="stat-unit">kg</span>` : `—<span class="stat-unit">kg</span>`;
+    last ? `${fmtNum(last.kg)}<span class="stat-unit">kg</span>` : `—<span class="stat-unit">kg</span>`;
   const wDelta = document.getElementById('statWeightDelta');
   if (wts.length >= 2) {
     const prev = wts[wts.length-2].kg;
     const d = last.kg - prev;
-    wDelta.textContent = `${d>=0?'+':''}${d.toFixed(1)} kg seit letzter Wiegung`;
+    wDelta.textContent = `${d>=0?'+':''}${fmtNum(d)} kg seit letzter Wiegung`;
     wDelta.className = `stat-delta ${d>0.05?'up':d<-0.05?'down':'flat'}`;
   } else {
-    wDelta.textContent = avg ? `Ø ${avg.toFixed(1)} kg (7T)` : 'Noch kein Eintrag';
+    wDelta.textContent = avg ? `Ø ${fmtNum(avg)} kg (7 Tage)` : 'Noch kein Eintrag';
     wDelta.className = 'stat-delta flat';
   }
 
@@ -3260,16 +3351,16 @@ function renderToday() {
   const tgtToday = targetsForDate(todayStr());
   document.getElementById('statKcal').innerHTML =
     `${Math.round(kcal)}<span class="stat-unit">/ ${tgtToday.kcal}</span>`;
-  const dtLabel = tgtToday.dayType === 'training' ? ' · <svg class="ic"><use href="#ic-muscle"/></svg> Trainingstag'
-                : tgtToday.dayType === 'rest' ? ' · <svg class="ic"><use href="#ic-rest"/></svg> Ruhetag' : '';
-  document.getElementById('statKcalDelta').innerHTML =
-    `${Math.round(prot)}g Protein · ${todayN.length} Items${dtLabel}`;
+  document.getElementById('statKcalDelta').textContent =
+    `${Math.round(prot)} von ${tgtToday.protein} g Protein`;
 
   // Day tabs (datengetrieben aus aktivem Plan)
   const tabs = document.getElementById('dayTabs');
   tabs.innerHTML = '';
   getPlanDays().forEach((d, i) => {
-    const t = document.createElement('div');
+    const t = document.createElement('button');
+    t.type = 'button';
+    t.setAttribute('aria-pressed', state.currentDayIdx === i ? 'true' : 'false');
     t.className = 'day-tab' + (state.currentDayIdx === i ? ' active' : '');
     t.textContent = `${d.weekday ? d.weekday + ' · ' : ''}${d.code}`;
     t.onclick = () => {
@@ -3280,11 +3371,19 @@ function renderToday() {
     tabs.appendChild(t);
   });
 
+  centerActiveTab(tabs);
+
   document.getElementById('todayWorkoutName').textContent = getDay(state.currentDayIdx)?.name || '—';
+  const todayEx = getDay(state.currentDayIdx) ? getSessionExercises(state.currentDayIdx) : [];
+  document.getElementById('todayWorkoutMeta').textContent = todayEx.length ? `${todayEx.length} ${todayEx.length === 1 ? 'Übung' : 'Übungen'}` : '';
+  document.getElementById('todayExercises').textContent = todayEx.map(e => e.name).join(', ');
+  document.getElementById('todayGarminRow').style.display = garminReady() ? '' : 'none';
+  const lastW = historyByDate().filter(w => (w.exercises || []).length).pop();
   const cycInfo = (state.settings.cycleTraining && state.profile.sex === 'f') ? currentCyclePhase() : null;
   document.getElementById('todaySubtitle').innerHTML =
     cycInfo ? `<svg class="ic"><use href="#ic-cycle"/></svg> Zyklustag ${cycInfo.cycleDay} · ${cycInfo.label}` :
-    (state.activeWorkout ? 'Training läuft — antippen zum Fortsetzen' : 'Übersicht & Schnellstart');
+    (state.activeWorkout ? 'Dein Training läuft noch.' :
+     lastW ? `Zuletzt trainiert: ${escHtml(lastW.dayName || 'Training')}, ${daysAgoText(lastW.date)}` : 'Such dir einen Tag aus und leg los.');
 
   document.getElementById('startWorkoutBtn').innerHTML =
     state.activeWorkout ? '<svg class="ic"><use href="#ic-play"/></svg> Training fortsetzen' : '<svg class="ic"><use href="#ic-play"/></svg> Training starten';
@@ -3672,7 +3771,7 @@ function exSetTableHtml(ex, sets, lastEx, isStd = true) {
   const mets = exMetrics(ex);
   const cols = `28px repeat(${mets.length},minmax(0,1fr)) 44px`;
   const manyCls = mets.length >= 3 ? ' cols-many' : '';
-  const header = `<div class="set-header${manyCls}" style="grid-template-columns:${cols}"><div>Set</div>${mets.map(m => `<div>${METRICS[m].label}${METRICS[m].unit ? ` (${METRICS[m].unit})` : ''}</div>`).join('')}<div></div></div>`;
+  const header = `<div class="set-header${manyCls}" style="grid-template-columns:${cols}"><div>Satz</div>${mets.map(m => `<div>${METRICS[m].label}${METRICS[m].unit ? ` (${METRICS[m].unit})` : ''}</div>`).join('')}<div></div></div>`;
   const rows = sets.map((s,i) => {
     const inputs = mets.map(m => {
       const k = METRICS[m].key;
@@ -3745,7 +3844,7 @@ function exProgressionHint(ex, lastEx) {
   const w0 = sets[0].w;
   if (!w0 || !sets.every(s => s.w === w0 && s.r >= topReps)) return '';
   const next = +(w0 + 2.5).toFixed(1);
-  return `<div class="prog-hint"><svg class="ic"><use href="#ic-trophy"/></svg> Letzte Einheit ${sets.length}×${topReps}+ @ ${w0} kg voll geschafft – heute <b>${next} kg</b> versuchen</div>`;
+  return `<div class="prog-hint"><svg class="ic"><use href="#ic-trophy"/></svg> Letztes Mal ${sets.length} × ${topReps} mit ${fmtVal(w0)} kg geschafft. Versuch heute <b>${fmtVal(next)} kg</b>.</div>`;
 }
 
 function exActionsHtml(ex, note, exIdx = -1, totalEx = 0) {
@@ -3753,20 +3852,20 @@ function exActionsHtml(ex, note, exIdx = -1, totalEx = 0) {
     ? `<button class="alt-chip" onclick="openExerciseModal('swap','${ex.id}',${escHtml(JSON.stringify(ex.alt))})">⇄ Ersatz: ${escHtml(ex.alt)}</button>`
     : '';
   const reorderHtml = (totalEx > 1 && exIdx >= 0)
-    ? `<button type="button" class="btn-small btn-ghost" onclick="moveExercise('${ex.id}',-1)" ${exIdx <= 0 ? 'disabled' : ''} aria-label="Übung nach oben">↑</button>
-       <button type="button" class="btn-small btn-ghost" onclick="moveExercise('${ex.id}',1)" ${exIdx >= totalEx - 1 ? 'disabled' : ''} aria-label="Übung nach unten">↓</button>`
+    ? `<div class="ex-order"><span>Übung verschieben</span><button type="button" class="btn-small btn-ghost" onclick="moveExercise('${ex.id}',-1)" ${exIdx <= 0 ? 'disabled' : ''} aria-label="Übung nach oben">↑</button>
+       <button type="button" class="btn-small btn-ghost" onclick="moveExercise('${ex.id}',1)" ${exIdx >= totalEx - 1 ? 'disabled' : ''} aria-label="Übung nach unten">↓</button></div>`
     : '';
   const plateBtn = exMetrics(ex).includes('weight')
-    ? `<button class="btn-small btn-ghost" onclick="openPlateCalc('${ex.id}')"><svg class="ic"><use href="#ic-target"/></svg> Scheiben</button>`
+    ? `<button type="button" class="ex-action" onclick="openPlateCalc('${ex.id}')"><svg class="ic"><use href="#ic-target"/></svg>Scheiben</button>`
     : '';
-  return `<div class="exercise-actions">
-          <button class="btn-small btn-ghost" onclick="openExerciseModal('swap','${ex.id}')"><svg class="ic"><use href="#ic-edit"/></svg> Tauschen</button>
-          ${reorderHtml}
-          <button class="btn-small btn-ghost" onclick="openNotesModal('${ex.id}')"><svg class="ic"><use href="#ic-note"/></svg> ${note ? 'Notiz bearbeiten' : 'Notiz'}</button>
+  return `${altHtml}
+        <div class="exercise-actions">
+          <button type="button" class="ex-action" onclick="openExerciseModal('swap','${ex.id}')"><svg class="ic"><use href="#ic-refresh"/></svg>Tauschen</button>
+          <button type="button" class="ex-action" onclick="openNotesModal('${ex.id}')"><svg class="ic"><use href="#ic-note"/></svg>Notiz</button>
           ${plateBtn}
-          <a class="btn-small btn-ghost" href="${ytSearchUrl(ex.name)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none; display:inline-flex; align-items:center; gap:5px;"><span style="color:#ff3b30;"><svg class="ic"><use href="#ic-play"/></svg></span> Technik</a>
-          ${altHtml}
-        </div>`;
+          <a class="ex-action" href="${ytSearchUrl(ex.name)}" target="_blank" rel="noopener noreferrer"><svg class="ic"><use href="#ic-play"/></svg>Technik</a>
+        </div>
+        ${reorderHtml}`;
 }
 
 /* ----- Helfer: Render-Einheiten (Supersatz-Gruppierung) + Erledigt-Status ----- */
@@ -3876,11 +3975,11 @@ function makeGlobalTimerEl() {
         </svg>
         <div class="timer-ring-val" id="gTimerVal">0s</div>
       </div>
-      <div style="flex:1;">
+      <div style="flex:1; min-width:0;">
         <div class="timer-label" id="gTimerLabel">Pause läuft</div>
         <div class="timer-controls">
-          <button class="timer-btn" onclick="addTime(15)">+15s</button>
-          <button class="timer-btn" onclick="stopTimer()">Skip</button>
+          <button type="button" class="timer-btn" onclick="addTime(15)">+15 s</button>
+          <button type="button" class="timer-btn" onclick="stopTimer()" aria-label="Pause beenden">Beenden</button>
         </div>
       </div>
     </div>`;
@@ -3906,7 +4005,9 @@ function renderTraining() {
   tabs.innerHTML = '';
   const activeIdx = state.activeWorkout ? state.activeWorkout.dayIdx : state.currentDayIdx;
   getPlanDays().forEach((d, i) => {
-    const t = document.createElement('div');
+    const t = document.createElement('button');
+    t.type = 'button';
+    t.setAttribute('aria-pressed', activeIdx === i ? 'true' : 'false');
     t.className = 'day-tab' + (activeIdx === i ? ' active' : '');
     t.textContent = `${d.weekday ? d.weekday + ' · ' : ''}${d.code}`;
     t.onclick = () => {
@@ -3927,6 +4028,8 @@ function renderTraining() {
     };
     tabs.appendChild(t);
   });
+
+  centerActiveTab(tabs);
 
   const dayIdx = state.activeWorkout ? state.activeWorkout.dayIdx : state.currentDayIdx;
   const plan = getDay(dayIdx);
@@ -4030,8 +4133,7 @@ function renderTraining() {
       wrap.innerHTML = `
       <div class="exercise-header" onclick="toggleExercise('${firstId}')">
         <div style="flex:1; min-width:0;">
-          <div class="exercise-name"><svg class="ic"><use href="#ic-link"/></svg> Supersatz ${grp}</div>
-          <div class="exercise-target">${unit.items.map(e => escHtml(e.name)).join(' + ')}</div>
+          <div class="exercise-name"><span class="ss-tag">Supersatz ${grp}</span><br>${unit.items.map(e => escHtml(e.name)).join(' + ')}</div>
         </div>
         <div class="exercise-status ${allDone ? 'done' : ''}" id="ssStatus-${firstId}">${allDone ? '✓' : `${done}/${total}`}</div>
       </div>
@@ -4051,7 +4153,7 @@ function renderTraining() {
   // Buttons
   const pushBtn = document.getElementById('trainingGarminPushBtn');
   if (pushBtn) {
-    pushBtn.style.display = totalFlatEx > 0 ? 'block' : 'none';
+    pushBtn.style.display = totalFlatEx > 0 && garminReady() ? 'block' : 'none';
     pushBtn.innerHTML = `<svg class="ic"><use href="#ic-upload"/></svg> „${escHtml(plan.code || plan.name)}“ an Garmin senden`;
   }
   document.getElementById('finishWorkoutBtn').style.display =
@@ -4293,7 +4395,7 @@ function openExerciseModal(mode, exId = null, prefillName = '') {
   const dayIdx = state.activeWorkout ? state.activeWorkout.dayIdx : state.currentDayIdx;
   const currentEx = isSwap ? getSessionExercises(dayIdx).find(e => e.id === exId) : null;
 
-  document.getElementById('exEditModalTitle').textContent = isSwap ? 'Übung tauschen / bearbeiten' : 'Übung hinzufügen';
+  document.getElementById('exEditModalTitle').textContent = isSwap ? 'Übung tauschen' : 'Übung hinzufügen';
   document.getElementById('exEditConfirmBtn').textContent = isSwap ? '✓ Übernehmen' : '✓ Übung hinzufügen';
   document.getElementById('exEditRemoveBtn').style.display = isSwap ? 'block' : 'none';
   document.getElementById('exEditPersistPlan').checked = false;
@@ -4301,8 +4403,7 @@ function openExerciseModal(mode, exId = null, prefillName = '') {
   const quickAltEl = document.getElementById('exEditQuickAlt');
   if (isSwap && currentEx && currentEx.alt) {
     quickAltEl.style.display = 'block';
-    quickAltEl.innerHTML = `<div style="font-size:12px; color:var(--text-faint); margin-bottom:6px;">Empfohlene Alternative aus dem Plan:</div>
-      <button class="alt-chip" onclick="applyQuickAlt(${escHtml(JSON.stringify(currentEx.alt))})">⇄ ${escHtml(currentEx.alt)}</button>`;
+    quickAltEl.innerHTML = `      <button class="alt-chip" onclick="applyQuickAlt(${escHtml(JSON.stringify(currentEx.alt))})">⇄ Ersatz aus dem Plan: ${escHtml(currentEx.alt)}</button>`;
   } else {
     quickAltEl.style.display = 'none';
     quickAltEl.innerHTML = '';
@@ -4366,7 +4467,7 @@ function renderExercisePicker() {
   list.innerHTML = exEditCtx.filtered.map((it, i) => `
     <div class="ex-pick-item" onclick="selectCatalogExercise(${i})">
       <span>${escHtml(it.name)}</span>
-      <span class="ex-pick-meta">${it.group ? escHtml(it.group) : ''}${it.garmin ? ' · Garmin ✓' : ''}</span>
+      <span class="ex-pick-meta">${it.group ? escHtml(it.group) : ''}${it.garmin && garminReady() ? ' · Garmin ✓' : ''}</span>
     </div>
   `).join('');
 }
@@ -4950,10 +5051,10 @@ function renderWodCard(day) {
       <div style="font-family:'Sora',sans-serif; font-weight:700; font-size:16px;"><svg class="ic"><use href="#ic-timer"/></svg> ${info.label}</div>
       <div style="font-size:13px; color:var(--text-dim); margin-top:2px;">${info.hint}</div>
       <div id="wodClock" class="mono" style="font-size:46px; font-weight:700; color:var(--accent); letter-spacing:1px; margin:10px 0;">00:00</div>
-      <div style="display:flex; gap:8px; justify-content:center;">
-        <button class="btn btn-small" style="width:auto;" onclick="enterWodFocus()"><svg class="ic"><use href="#ic-play"/></svg> Start (Fokus)</button>
-        <button class="btn btn-small btn-secondary" style="width:auto;" onclick="pauseWodTimer()"><svg class="ic"><use href="#ic-pause"/></svg> Pause</button>
-        <button class="btn btn-small btn-ghost" style="width:auto;" onclick="resetWodTimer()">↺ Reset</button>
+      <button class="btn" onclick="enterWodFocus()"><svg class="ic"><use href="#ic-play"/></svg> Starten</button>
+      <div class="btn-row" style="margin-top:8px;">
+        <button class="btn-small" onclick="pauseWodTimer()"><svg class="ic"><use href="#ic-pause"/></svg> Pause</button>
+        <button class="btn-small" onclick="resetWodTimer()">Zurücksetzen</button>
       </div>
       ${resultUi}
     </div>`;
@@ -5033,7 +5134,7 @@ function renderPlateCalc() {
   wu.innerHTML =
     `<div style="font-size:13px; color:var(--text-dim); margin-bottom:5px;">Aufwärm-Vorschlag:</div>
      <div style="font-family:'JetBrains Mono'; font-size:14px; line-height:1.9;">
-       ${rnd(t*0.4)} kg × 10 &nbsp;·&nbsp; ${rnd(t*0.6)} kg × 5 &nbsp;·&nbsp; ${rnd(t*0.8)} kg × 3
+       ${[[0.4, 10], [0.6, 5], [0.8, 3]].map(([p, r]) => `<div>${fmtVal(rnd(t * p))} kg × ${r}</div>`).join('')}
      </div>`;
 }
 
@@ -5191,7 +5292,7 @@ function openSettings() {
   document.getElementById('pfGoal').value = String(p.goalDelta ?? 300);
   document.getElementById('settingsOwner').textContent = p.name || 'nicht gesetzt';
   document.getElementById('targetPreview').textContent =
-    `Aktuell: ${state.targets.kcal} kcal · ${state.targets.protein}P / ${state.targets.fat}F / ${state.targets.carbs}C`;
+    `Aktuell ${fmtTargets(state.targets)}`;
   // Garmin Sync
   const gs = state.settings.garminSync || {};
   const urlEl = document.getElementById('setGarminWorkerUrl');
@@ -5245,8 +5346,8 @@ function renderCyclingInfo() {
   const restExample = targetsForDate(restDl[restDow]);
   el.innerHTML =
     `Trainingstage: <b style="color:var(--text)">${[...days].sort().map(d=>names[d]).join(', ')}</b><br>`
-    + `<svg class="ic"><use href="#ic-muscle"/></svg> Trainingstag: <b style="color:var(--accent)">${trainExample.kcal} kcal</b> · ${trainExample.protein}P / ${trainExample.fat}F / ${trainExample.carbs}C<br>`
-    + `<svg class="ic"><use href="#ic-rest"/></svg> Ruhetag: <b style="color:var(--accent)">${restExample.kcal} kcal</b> · ${restExample.protein}P / ${restExample.fat}F / ${restExample.carbs}C<br>`
+    + `<svg class="ic"><use href="#ic-muscle"/></svg> Trainingstag: <b style="color:var(--accent)">${trainExample.kcal} kcal</b> · ${fmtMacros(trainExample)}<br>`
+    + `<svg class="ic"><use href="#ic-rest"/></svg> Ruhetag: <b style="color:var(--accent)">${restExample.kcal} kcal</b> · ${fmtMacros(restExample)}<br>`
     + `<span style="color:var(--text-faint)">Der Aufschlag an ${days.size} Trainingstagen wird automatisch von den ${7-days.size} Ruhetagen abgezogen – der Wochenschnitt bleibt bei ${state.targets.kcal} kcal. Protein & Fett konstant, Differenz über Kohlenhydrate.</span>`;
 }
 /* ----- Tastatur im Training automatisch ausblenden -----
@@ -5447,7 +5548,7 @@ function saveProfile() {
   state.targets = computeTargets(p);
   saveState();
   document.getElementById('targetPreview').textContent =
-    `Neu: ${state.targets.kcal} kcal · ${state.targets.protein}P / ${state.targets.fat}F / ${state.targets.carbs}C`;
+    `Neu ${fmtTargets(state.targets)}`;
   document.getElementById('settingsOwner').textContent = p.name || 'nicht gesetzt';
   const cs = document.getElementById('cycleSection');
   if (cs) cs.style.display = (p.sex === 'f') ? 'block' : 'none';
@@ -5477,10 +5578,10 @@ function renderMealGroups() {
     return `
       <div class="food-item" onclick="applyGroup('${g.id}')">
         <div style="flex:1; min-width:0;">
-          <div class="food-name"><svg class="ic"><use href="#ic-meal"/></svg> ${g.name}</div>
+          <div class="food-name"><svg class="ic"><use href="#ic-meal"/></svg> ${escHtml(g.name)}</div>
           <div class="food-macro">${g.items.length} Lebensmittel · ${Math.round(kcal)} kcal</div>
         </div>
-        <button onclick="event.stopPropagation(); deleteGroup('${g.id}')" style="background:none;border:none;color:var(--text-faint);font-size:18px;cursor:pointer;padding:0 4px;">×</button>
+        <button type="button" class="icon-btn" aria-label="Gruppe löschen" onclick="event.stopPropagation(); deleteGroup('${g.id}')">×</button>
       </div>`;
   }).join('');
 }
@@ -5498,10 +5599,10 @@ function renderSaveGroupList(todayN, checkedDefault=true) {
   todayN.forEach((it, i) => { (byMeal[it.meal] = byMeal[it.meal] || []).push({ it, i }); });
   el.innerHTML = Object.entries(byMeal).map(([meal, rows]) => `
     <div style="margin-bottom:10px;">
-      <div class="mono" style="font-size:11px; color:var(--text-dim); text-transform:uppercase; margin-bottom:4px;">${meal}</div>
+      <div style="font-size:13px; font-weight:600; color:var(--text-dim); margin-bottom:6px;">${meal}</div>
       ${rows.map(({it, i}) => `
-        <label style="display:flex; align-items:center; gap:10px; padding:8px; background:var(--bg); border:1px solid var(--border); border-radius:8px; margin-bottom:5px;">
-          <input type="checkbox" class="grp-chk" value="${i}" ${checkedDefault?'checked':''} style="width:auto; transform:scale(1.3);">
+        <label class="check-row" style="padding:8px 12px; background:var(--bg); border:1px solid var(--border); border-radius:8px; margin-bottom:5px;">
+          <input type="checkbox" class="grp-chk" value="${i}" ${checkedDefault?'checked':''}>
           <span style="flex:1; font-size:14px;">${it.name} <span style="color:var(--text-faint)">${fmtAmount(it)}</span></span>
           <span class="mono" style="font-size:12px; color:var(--text-dim);">${Math.round(it.kcal)} kcal</span>
         </label>
@@ -5566,6 +5667,38 @@ function closePlansModal() {
 function backToSettings() {
   closePlansModal();
   openSettings();
+}
+// Alle Fenster einheitlich: fester Kopf mit Schließen-Knopf, Escape schließt, Labels gehören zum Feld.
+// Geschlossen wird immer über den vorhandenen data-dismiss-Knopf des Fensters.
+function setupModals() {
+  document.querySelectorAll('.modal-bg').forEach(bg => {
+    const title = bg.querySelector('.modal-title');
+    const dismiss = bg.querySelector('[data-dismiss]');
+    if (!title || !dismiss) return;
+    if (!title.id) title.id = bg.id + 'Title';
+    bg.setAttribute('role', 'dialog');
+    bg.setAttribute('aria-modal', 'true');
+    bg.setAttribute('aria-labelledby', title.id);
+    const head = document.createElement('div');
+    head.className = 'modal-head';
+    title.replaceWith(head);
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'icon-btn';
+    x.setAttribute('aria-label', 'Fenster schließen');
+    x.innerHTML = '<svg class="ic"><use href="#ic-close"/></svg>';
+    x.onclick = () => dismiss.click();
+    head.append(title, x);
+  });
+  document.querySelectorAll('.input-group > label:not([for])').forEach(l => {
+    const field = l.parentElement.querySelector('input, select, textarea');
+    if (field && field.id && !l.contains(field)) l.htmlFor = field.id;
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    const open = [...document.querySelectorAll('.modal-bg.active')].pop();
+    if (open) open.querySelector('[data-dismiss]')?.click();
+  });
 }
 function updateOnboarding() {
   const el = document.getElementById('onboarding');
@@ -5865,19 +5998,22 @@ async function copyAiPrompt() {
 }
 function renderPlansList() {
   const el = document.getElementById('plansList');
-  el.innerHTML = state.plans.map(pl => {
+  // Aktiver Plan zuerst, Rest in gespeicherter Reihenfolge
+  const plans = [...state.plans].sort((a, b) => (b.id === state.activePlanId) - (a.id === state.activePlanId));
+  el.innerHTML = plans.map(pl => {
     const active = pl.id === state.activePlanId;
     const dayCount = pl.days.length;
     const exCount = pl.days.reduce((s,d) => s + d.exercises.length, 0);
     const phaseLbl = pl.cyclePhase === 'follicular' ? ' · <svg class="ic"><use href="#ic-cycle"/></svg> Follikel (mehr Energie)'
                    : pl.cyclePhase === 'luteal' ? ' · <svg class="ic"><use href="#ic-cycle"/></svg> Menstruation/Luteal (ruhiger)' : '';
     return `
-      <div class="food-item" onclick="setActivePlan('${pl.id}')" style="${active?'border-color:var(--accent);':''}">
+      <div class="food-item${active ? ' current' : ''}" onclick="setActivePlan('${pl.id}')">
         <div style="flex:1; min-width:0;">
-          <div class="food-name">${active ? '✓ ' : ''}${pl.name}</div>
+          <div class="food-name">${escHtml(pl.name)}</div>
+          ${active ? '<div class="tag-active">Aktiv</div>' : ''}
           <div class="food-macro">${dayCount} Tage · ${exCount} Übungen${phaseLbl}</div>
         </div>
-        ${pl.id !== 'default' ? `<button onclick="event.stopPropagation(); deletePlan('${pl.id}')" style="background:none;border:none;color:var(--text-faint);font-size:18px;cursor:pointer;padding:0 4px;">×</button>` : '<span class="food-macro">Standard</span>'}
+        ${pl.id !== 'default' ? `<button type="button" class="icon-btn" aria-label="Plan löschen" onclick="event.stopPropagation(); deletePlan('${pl.id}')">×</button>` : '<span class="food-macro">Standard</span>'}
       </div>`;
   }).join('');
 }
@@ -6308,9 +6444,8 @@ function renderNutrition() {
   document.getElementById('tgtCarb').textContent = '/ ' + T.carbs + 'g';
   const sub = document.getElementById('nutSubtitle');
   if (sub) {
-    const dt = T.dayType === 'training' ? ' · <svg class="ic"><use href="#ic-muscle"/></svg> Trainingstag'
-             : T.dayType === 'rest' ? ' · <svg class="ic"><use href="#ic-rest"/></svg> Ruhetag' : '';
-    sub.innerHTML = `${T.kcal} kcal · ${T.protein}P / ${T.fat}F / ${T.carbs}C${dt}`;
+    const dt = T.dayType === 'training' ? ' am Trainingstag' : T.dayType === 'rest' ? ' am Ruhetag' : '';
+    sub.textContent = `Ziel${dt}: ${T.kcal} kcal`;
   }
 
   document.getElementById('progKcal').style.width = Math.min(100, kcal/T.kcal*100) + '%';
@@ -6322,6 +6457,7 @@ function renderNutrition() {
 
   // Food list grouped by meal
   const list = document.getElementById('todayFoodList');
+  document.getElementById('foodLogActions').style.display = todayN.length ? '' : 'none';
   if (todayN.length === 0) {
     list.innerHTML = '<div class="empty"><div class="empty-icon"><svg class="ic"><use href="#ic-meal"/></svg></div>Noch nichts eingetragen</div>';
   } else {
@@ -6335,19 +6471,19 @@ function renderNutrition() {
       return `
         <div style="margin-bottom: 12px;">
           <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
-            <div class="mono" style="font-size:12px; color: var(--text-dim); text-transform:uppercase;">${meal}</div>
-            <div class="mono" style="font-size:12px; color: var(--accent);">${Math.round(mKcal)} kcal</div>
+            <div style="font-size:14px; font-weight:700;">${meal}</div>
+            <div class="mono" style="font-size:13px; color: var(--text-dim);">${Math.round(mKcal)} kcal</div>
           </div>
           ${items.map(it => `
-            <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0; font-size:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; font-size:14px;">
               <div style="display:flex; align-items:center; gap:8px; min-width:0;">
                 ${it.image ? `<img class="food-thumb" style="width:30px;height:30px;" src="${it.image}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''}
                 <div>${it.name} <span style="color:var(--text-faint)">${fmtAmount(it)}</span></div>
               </div>
-              <div style="display:flex; gap:6px; align-items:center;">
-                <span class="mono" style="font-size:12px; color: var(--text-dim);">${Math.round(it.kcal)}</span>
-                <button class="btn-small btn-ghost" style="padding:4px 8px; font-family:sans-serif; font-size:14px;" onclick="editFood(${it.idx})"><svg class="ic"><use href="#ic-edit"/></svg></button>
-                <button class="btn-small btn-ghost" style="padding:4px 8px; font-family:sans-serif; font-size:14px;" onclick="removeFood(${it.idx})">×</button>
+              <div style="display:flex; align-items:center; margin-right:-12px;">
+                <span class="mono" style="font-size:13px; color: var(--text-dim);">${Math.round(it.kcal)}</span>
+                <button class="icon-btn" style="font-size:16px;" onclick="editFood(${it.idx})" aria-label="Menge ändern"><svg class="ic"><use href="#ic-edit"/></svg></button>
+                <button class="icon-btn del" style="font-size:16px; margin-left:-6px;" onclick="removeFood(${it.idx})" aria-label="Entfernen"><svg class="ic"><use href="#ic-close"/></svg></button>
               </div>
             </div>
           `).join('')}
@@ -6372,8 +6508,8 @@ function renderNutrition() {
       <span class="mono" style="font-size:12px; color:var(--accent);"><svg class="ic"><use href="#ic-star"/></svg> Eigener Plan (importiert)</span>
       <button class="btn-small btn-ghost" style="width:auto;" onclick="resetMealPlan()">Zurücksetzen</button>
     </div>` : ''}
-    <div class="meal-day-grid">
-      ${MP.map((d,i) => `<div class="day-tab${i===state.selectedMealDay?' active':''}" onclick="selectMealDay(${i})">${i+1}</div>`).join('')}
+    <div class="meal-day-grid"${MP.length <= 3 ? ` style="grid-template-columns:repeat(${MP.length}, minmax(0,1fr));"` : ''}>
+      ${MP.map((d,i) => `<button type="button" class="day-tab${i===state.selectedMealDay?' active':''}" aria-pressed="${i===state.selectedMealDay}" aria-label="${escHtml(d.day)}" onclick="selectMealDay(${i})">${MP.length <= 3 ? escHtml(d.day) : i+1}</button>`).join('')}
     </div>
     <div style="font-family:'Sora'; font-weight:700; font-size:18px; margin-bottom:4px;">${day.day}</div>
     <div class="mono" style="font-size:12px; color: var(--accent); margin-bottom:14px;">~${day.kcal} kcal</div>
@@ -6489,7 +6625,7 @@ function openManual(editIdx = null) {
   manualEditIdx = (typeof editIdx === 'number') ? editIdx : null;
   let it = null;
   if (manualEditIdx !== null) it = (state.nutrition[activeDate()] || [])[manualEditIdx];
-  document.getElementById('manualTitle').textContent = it ? 'Mahlzeit bearbeiten' : 'Mahlzeit manuell';
+  document.getElementById('manualTitle').textContent = it ? 'Mahlzeit bearbeiten' : 'Makros eintragen';
   document.getElementById('manName').value = it ? it.name : '';
   document.getElementById('manP').value = it ? it.p : '';
   document.getElementById('manF').value = it ? it.f : '';
@@ -6769,7 +6905,7 @@ function renderFoodList() {
       ${f.image ? `<img class="food-thumb" src="${f.image}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''}
       <div style="flex:1; min-width:0;">
         <div class="food-name">${f.barcode ? '<svg class="ic"><use href="#ic-scan"/></svg> ' : ''}${f.name}</div>
-        <div class="food-macro">P ${f.p}g · F ${f.f}g · C ${f.c}g · 100g</div>
+        <div class="food-macro">100 g: ${fmtVal(f.p)} P, ${fmtVal(f.f)} F, ${fmtVal(f.c)} KH</div>
       </div>
       <div style="display:flex; align-items:center; gap:8px;">
         <div class="food-macro" style="color:${f.kcal > 0 ? 'var(--accent)' : '#e0a800'};">${f.kcal > 0 ? f.kcal + ' kcal' : '<svg class="ic"><use href="#ic-warning"/></svg> 0 kcal'}</div>
@@ -6777,13 +6913,13 @@ function renderFoodList() {
       </div>
     </div>`;
   const custActions = (f) => f.barcode
-    ? `<button onclick="event.stopPropagation(); editCustomFood('${f.barcode}')" style="background:none;border:none;color:var(--text-faint);font-size:15px;cursor:pointer;padding:0 4px;"><svg class="ic"><use href="#ic-edit"/></svg></button><button onclick="event.stopPropagation(); deleteCustomFood('${f.barcode}')" style="background:none;border:none;color:var(--text-faint);font-size:18px;cursor:pointer;padding:0 4px;">×</button>`
+    ? `<button type="button" class="icon-btn" aria-label="Bearbeiten" onclick="event.stopPropagation(); editCustomFood('${f.barcode}')"><svg class="ic"><use href="#ic-edit"/></svg></button><button type="button" class="icon-btn" aria-label="Löschen" onclick="event.stopPropagation(); deleteCustomFood('${f.barcode}')">×</button>`
     : '';
   let html = '';
   if (!q) {
     recentCache = computeRecentFoods();
     if (recentCache.length) {
-      html += '<div class="food-recent-label">↺ Zuletzt / häufig</div>';
+      html += '<div class="food-recent-label">Zuletzt und häufig</div>';
       html += recentCache.map((f, i) => foodRow(f, `selectRecent(${i})`, '')).join('');
       html += '<div class="food-recent-label">Alle Lebensmittel</div>';
     }
@@ -7267,16 +7403,14 @@ function renderMetricHistory(metric) {
     const delta = prev ? val - prev.val : null;
     // farbenblind-sicher: Pfeil + Vorzeichen, Farbe nur unterstützend (Blau/Grün, kein Rot/Grün-Paar)
     const deltaStr = delta !== null
-      ? `<span style="color:${delta > 0.05 ? 'var(--success)' : delta < -0.05 ? 'var(--accent)' : 'var(--text-dim)'}; font-size:12px; margin-left:8px;">${delta>=0?'↑ +':'↓ '}${delta.toFixed(1)}</span>`
+      ? `<span style="color:${delta > 0.05 ? 'var(--success)' : delta < -0.05 ? 'var(--accent)' : 'var(--text-dim)'}; font-size:13px; margin-left:8px; white-space:nowrap;">${delta>=0?'↑ +':'↓ '}${fmtNum(delta)}</span>`
       : '';
     return `
-      <div class="history-item">
-        <div class="history-date">${fmtDate(row.date)}</div>
-        <div style="display:flex; align-items:center; gap:8px;">
-          <div class="history-value">${val.toFixed(1)} ${unit}${deltaStr}</div>
-          <button class="hist-btn" onclick="editMetric('${metric}',${row.idx})" title="Bearbeiten"><svg class="ic"><use href="#ic-edit"/></svg></button>
-          <button class="hist-btn del" onclick="deleteMetric('${metric}',${row.idx})" title="Löschen"><svg class="ic"><use href="#ic-close"/></svg></button>
-        </div>
+      <div class="history-item with-actions">
+        <div class="history-date" style="flex:1;">${fmtDate(row.date)}</div>
+        <div class="history-value" style="text-align:right;">${fmtNum(val)} ${unit}${deltaStr}</div>
+        <button class="icon-btn" onclick="editMetric('${metric}',${row.idx})" aria-label="Bearbeiten"><svg class="ic"><use href="#ic-edit"/></svg></button>
+        <button class="icon-btn del" onclick="deleteMetric('${metric}',${row.idx})" aria-label="Löschen"><svg class="ic"><use href="#ic-close"/></svg></button>
       </div>`;
   }).join('');
 }
@@ -7465,7 +7599,8 @@ function renderWorkoutCalendar() {
       dot = `<span class="cal-dot" style="background:${color}"></span>`;
       if (sessions.some(s => s.w.incomplete)) incompleteCls = ' incomplete';
     }
-    html += `<div class="cal-day ${has ? 'has' : ''}${incompleteCls} ${isToday ? 'today' : ''}" ${has ? `onclick="openDayDetail('${ds}')"` : ''}><span>${d}</span>${dot}</div>`;
+    const tag = has ? 'button' : 'div';
+    html += `<${tag} class="cal-day ${has ? 'has' : ''}${incompleteCls} ${isToday ? 'today' : ''}" ${has ? `type="button" aria-label="${d}. ${monthNames[m]}, Training ansehen" onclick="openDayDetail('${ds}')"` : ''}><span>${d}</span>${dot}</${tag}>`;
   }
   cont.innerHTML = html;
 }
@@ -7496,7 +7631,7 @@ function openDayDetail(ds) {
       if (g.calories) gParts.push(`${g.calories} kcal`);
       garminHtml = `<div class="garmin-pill">${gParts.map(escHtml).join(' · ')}</div>`;
     }
-    const resumeBtn = (w.incomplete && w.resume) ? `<button class="btn-small" style="width:100%;margin-top:10px;" onclick="resumeWorkout(${idx})"><svg class="ic"><use href="#ic-play"/></svg> Training fortsetzen &amp; abschließen</button>` : '';
+    const resumeBtn = (w.incomplete && w.resume) ? `<button class="btn btn-small" style="width:100%;margin-top:10px;" onclick="resumeWorkout(${idx})"><svg class="ic"><use href="#ic-play"/></svg> Training fortsetzen &amp; abschließen</button>` : '';
     const hasMissingWeights = (w.exercises || []).some(ex => (ex.sets || []).some(s => s.r != null && (s.w == null || s.w === 0)));
     const editLabel = hasMissingWeights ? 'Gewichte nachtragen' : 'Sätze bearbeiten';
     return `<div class="hist-session">
@@ -7510,9 +7645,9 @@ function openDayDetail(ds) {
         <button type="button" class="btn-small btn-ghost" onclick="openHistoryEdit(${idx})"><svg class="ic"><use href="#ic-edit"/></svg> ${editLabel}</button>
         <button type="button" class="btn-small btn-danger-ghost" onclick="deleteHistorySession(${idx})">Löschen</button>
       </div>
-      <div style="font-size:12px;color:var(--text-faint);margin-top:10px;">Gefühl / Bewertung (1 = schwer, 5 = top)</div>
+      <div style="font-size:12px;color:var(--text-faint);margin-top:10px;">Wie lief es? (1 = schwer, 5 = top)</div>
       <div class="rating-row">${ratingBtns}</div>
-      <textarea id="sessNote-${idx}" placeholder="Notiz zu diesem Training…" oninput="setSessionNote(${idx}, this.value)" style="width:100%;min-height:54px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px;color:var(--text);font-family:inherit;box-sizing:border-box;">${escHtml(w.sessionNote)}</textarea>
+      <textarea id="sessNote-${idx}" placeholder="Notiz zu diesem Training…" oninput="setSessionNote(${idx}, this.value)" style="width:100%;min-height:64px;margin-top:8px;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:16px;">${escHtml(w.sessionNote)}</textarea>
     </div>`;
   }).join('');
   document.getElementById('dayDetailBody').innerHTML = body;
@@ -7709,13 +7844,15 @@ function renderWeeklyReport() {
   // Gewichtstrend
   const tr = weightTrend ? weightTrend(4) : null;
   const rows = [];
-  rows.push(`<b style="color:var(--text)">${wThis.length}</b> Einheiten · Volumen <b style="color:var(--text)">${(vT/1000).toFixed(1)} t</b>${dv !== null ? ` (<span style="color:${dv >= 0 ? 'var(--success)' : 'var(--text-dim)'}">${dv >= 0 ? '+' : ''}${dv}%</span> zur Vorwoche)` : ''}`);
+  rows.push(wThis.length
+    ? `<b>${wThis.length}</b> ${wThis.length === 1 ? 'Einheit' : 'Einheiten'}, <b>${fmtNum(vT/1000)} t</b> bewegt${dv !== null ? ` <span style="color:${dv >= 0 ? 'var(--success)' : 'var(--text-dim)'}; white-space:nowrap;">(${dv >= 0 ? '+' : ''}${dv} % zur Vorwoche)</span>` : ''}`
+    : 'In den letzten 7 Tagen kein Training.');
   if (prs.length) rows.push(`<svg class="ic"><use href="#ic-trophy"/></svg> PR: <b style="color:var(--accent)">${prs.slice(0,3).map(escHtml).join(', ')}</b>${prs.length > 3 ? ` +${prs.length-3}` : ''}`);
   if (tracked) rows.push(`Ernährung: ${tracked}/7 Tage getrackt · Ø ${avgDev >= 0 ? '+' : ''}${avgDev} kcal zum Ziel`);
-  if (tr && tr.enough) rows.push(`Gewicht: ${tr.perWeek >= 0 ? '+' : ''}${tr.perWeek.toFixed(2)} kg/Woche`);
+  if (tr && tr.enough) rows.push(`Körpergewicht: ${tr.perWeek >= 0 ? '+' : ''}${fmtNum(tr.perWeek, 2)} kg pro Woche`);
   el.innerHTML = `<div class="card">
     <div class="card-header"><div class="card-title">Wochenrückblick</div><div class="card-meta">letzte 7 Tage</div></div>
-    <div style="font-size:14px; line-height:2; color:var(--text-dim);">${rows.map(r => `<div>${r}</div>`).join('')}</div>
+    <div class="report-rows">${rows.map(r => `<div>${r}</div>`).join('')}</div>
   </div>`;
 }
 
@@ -7735,29 +7872,23 @@ function renderProgress() {
     byWeek[key] = (byWeek[key] || 0) + vol;
   });
   const weeks = Object.keys(byWeek).sort();
-  if (volumeChartInst) volumeChartInst.destroy();
+  if (volumeChartInst) { volumeChartInst.destroy(); volumeChartInst = null; }
+  setChartEmpty('volumeChart', weeks.length ? '' : 'Nach deinem ersten Training siehst du hier dein Volumen.');
   if (weeks.length > 0) {
     const ctx = document.getElementById('volumeChart').getContext('2d');
     volumeChartInst = new Chart(ctx, {
       type: 'bar',
       data: {
-        labels: weeks.map(w => w.split('-W')[1] + 'KW'),
+        labels: weeks.map(w => 'KW ' + parseInt(w.split('-W')[1], 10)),
         datasets: [{
-          label: 'Volumen (kg)',
-          data: weeks.map(w => byWeek[w]),
+          label: 'Volumen (t)',
+          data: weeks.map(w => +(byWeek[w] / 1000).toFixed(1)),
           backgroundColor: '#f2972e',
           borderRadius: 4
         }]
       },
       options: chartOpts()
     });
-  } else {
-    const ctx = document.getElementById('volumeChart').getContext('2d');
-    ctx.clearRect(0,0,400,200);
-    ctx.fillStyle = '#6a727c';
-    ctx.font = '14px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('Noch keine Trainings absolviert', 200, 100);
   }
 
   // Strength selector — gleiche Übung über alle Pläne und Schreibweisen zusammengeführt
@@ -7769,10 +7900,19 @@ function renderProgress() {
     const nm = historyExName(e), key = exerciseKey(nm);
     if (hasStrength && nm && !seen.has(key)) seen.set(key, labels.get(key) || nm);
   }));
-  const allEx = [...seen.values()];
+  // Vorauswahl: bisherige Wahl, sonst die zuletzt am häufigsten trainierte Übung
+  const recent = {};
+  historyByDate().slice(-20).forEach(w => (w.exercises || []).forEach(e => {
+    const k = exerciseKey(historyExName(e));
+    if (seen.has(k)) recent[k] = (recent[k] || 0) + 1;
+  }));
+  const topKey = Object.keys(recent).sort((a, b) => recent[b] - recent[a])[0];
+  const allEx = [...seen.values()].sort((a, b) => a.localeCompare(b, 'de'));
+  const preset = allEx.includes(sel.value) ? sel.value : seen.get(topKey);
   sel.innerHTML = allEx.map(nm => `<option value="${escHtml(nm)}">${escHtml(nm)}</option>`).join('')
     || '<option>Keine Daten</option>';
-  if (allEx.length > 0) renderStrengthChart();
+  if (preset) sel.value = preset;
+  renderStrengthChart();
 
   // PRs (gleiche Übung zusammengeführt)
   const prs = {};
@@ -7780,7 +7920,7 @@ function renderProgress() {
     w.exercises.forEach(ex => {
       const raw = historyExName(ex), nm = labels.get(exerciseKey(raw)) || raw;
       ex.sets.forEach(s => {
-        if (s.w == null || s.r == null) return;
+        if (!(s.w > 0) || !s.r) return; // ohne Zusatzgewicht gibt es kein 1RM
         const e1 = estimate1RM(s.w, s.r);
         if (!prs[nm] || e1 > prs[nm].e1rm) {
           prs[nm] = { name: nm, e1rm: e1, w: s.w, r: s.r, date: w.date };
@@ -7788,21 +7928,9 @@ function renderProgress() {
       });
     });
   });
-  const prList = document.getElementById('prList');
-  const prArr = Object.values(prs).sort((a,b) => b.e1rm - a.e1rm);
-  if (prArr.length === 0) {
-    prList.innerHTML = '<div class="empty"><div class="empty-icon"><svg class="ic"><use href="#ic-trophy"/></svg></div>Noch keine PRs</div>';
-  } else {
-    prList.innerHTML = prArr.map(p => `
-      <div class="history-item">
-        <div>
-          <div style="font-size:14px;">${escHtml(p.name)}</div>
-          <div class="mono" style="font-size:12px; color: var(--text-dim);">${p.w}kg × ${p.r} · ${fmtDate(p.date)}</div>
-        </div>
-        <div class="history-value">${p.e1rm} kg<span style="font-size:11px; color: var(--text-dim);"> 1RM</span></div>
-      </div>
-    `).join('');
-  }
+  prRows = Object.values(prs).sort((a,b) => b.e1rm - a.e1rm);
+  renderPrList();
+  document.getElementById('statsGarminActions').style.display = garminReady() ? '' : 'none';
 
   // ---- Stufe 3: Kardio-Selector + Übersicht + WOD-Ergebnisse ----
   const cseen = new Map();
@@ -7818,6 +7946,41 @@ function renderProgress() {
   renderWodBenchmarks();
 }
 
+/* Bestleistungen: erst die stärksten, Rest auf Wunsch */
+const PR_SHORT = 8;
+let prRows = [], prShowAll = false;
+function renderPrList() {
+  const prList = document.getElementById('prList');
+  const more = document.getElementById('prMoreBtn');
+  more.style.display = prRows.length > PR_SHORT ? '' : 'none';
+  more.textContent = prShowAll ? 'Weniger anzeigen' : `Alle ${prRows.length} anzeigen`;
+  if (prRows.length === 0) {
+    prList.innerHTML = '<div class="empty"><div class="empty-icon"><svg class="ic"><use href="#ic-trophy"/></svg></div>Noch keine Bestleistungen. Sie erscheinen nach deinem ersten Training mit Gewicht.</div>';
+    return;
+  }
+  prList.innerHTML = (prShowAll ? prRows : prRows.slice(0, PR_SHORT)).map(p => `
+      <div class="history-item">
+        <div style="min-width:0;">
+          <div style="font-size:15px; font-weight:600;">${escHtml(p.name)}</div>
+          <div style="font-size:13px; color: var(--text-dim);">${String(p.w).replace('.', ',')} kg × ${p.r} am ${fmtDate(p.date)}</div>
+        </div>
+        <div class="history-value" style="white-space:nowrap;">${p.e1rm} kg</div>
+      </div>
+    `).join('');
+}
+
+// Diagramm ohne Daten: Hinweis statt leerer Fläche (leerer Text = Diagramm zeigen)
+function setChartEmpty(canvasId, msg) {
+  const box = document.getElementById(canvasId).parentElement;
+  let hint = box.querySelector('.empty');
+  if (msg && !hint) {
+    hint = document.createElement('div');
+    hint.className = 'empty';
+    box.appendChild(hint);
+  }
+  if (hint) { hint.textContent = msg; hint.style.display = msg ? '' : 'none'; }
+  box.classList.toggle('is-empty', !!msg);
+}
 function renderStrengthChart() {
   const exKey = exerciseKey(document.getElementById('strengthExercise').value);
   const data = [];
@@ -7832,12 +7995,11 @@ function renderStrengthChart() {
     if (top > 0) data.push({ date: w.date, val: top });
   });
   data.sort((a,b) => a.date < b.date ? -1 : (a.date > b.date ? 1 : 0));
-  if (strengthChartInst) strengthChartInst.destroy();
+  if (strengthChartInst) { strengthChartInst.destroy(); strengthChartInst = null; }
+  setChartEmpty('strengthChart', data.length ? '' : 'Sobald du Sätze mit Gewicht abhakst, siehst du hier deine Kraftkurve.');
+  document.getElementById('strengthExercise').parentElement.style.display = data.length ? '' : 'none';
+  if (data.length === 0) return;
   const ctx = document.getElementById('strengthChart').getContext('2d');
-  if (data.length === 0) {
-    ctx.clearRect(0,0,400,200);
-    return;
-  }
   strengthChartInst = new Chart(ctx, {
     type: 'line',
     data: {
@@ -7921,10 +8083,10 @@ function renderCardioChart() {
   if (meta) meta.textContent = prim ? prim.label : '';
   if (rows.length === 0) {
     if (cardioChartInst) { cardioChartInst.destroy(); cardioChartInst = null; }
-    const ctx = document.getElementById('cardioChart').getContext('2d');
-    ctx.clearRect(0,0,400,200);
+    setChartEmpty('cardioChart', 'Noch keine Werte für diese Übung.');
     return;
   }
+  setChartEmpty('cardioChart', '');
   cardioChartInst = buildLineChart('cardioChart', cardioChartInst, rows, prim ? prim.label : 'Wert');
 }
 function fmtWodResult(r) {
@@ -7975,11 +8137,11 @@ function chartOpts() {
     },
     scales: {
       x: {
-        ticks: { color: '#9099a3', font: { family: 'JetBrains Mono', size: 10 } },
-        grid: { color: '#252b33' }
+        ticks: { color: '#9099a3', font: { family: 'JetBrains Mono', size: 11 }, maxRotation: 0, autoSkip: true, autoSkipPadding: 14 },
+        grid: { display: false }
       },
       y: {
-        ticks: { color: '#9099a3', font: { family: 'JetBrains Mono', size: 10 } },
+        ticks: { color: '#9099a3', font: { family: 'JetBrains Mono', size: 11 }, maxTicksLimit: 6 },
         grid: { color: '#252b33' }
       }
     }
@@ -8219,7 +8381,7 @@ async function pushActiveWorkoutToGarmin() {
     const schedText = res.scheduled
       ? ` & für ${res.scheduleDate} eingeplant`
       : (res.scheduleError ? ` (Kalender-Planung fehlgeschlagen: ${res.scheduleError})` : '');
-    const limitText = res.stepLimitWarning ? ` · Hinweis: ${res.stepCount} Schritte (>50-Limit der Forerunner 245).` : '';
+    const limitText = res.stepLimitWarning ? ` · Hinweis: ${res.stepCount} Schritte (manche Garmin-Uhren erlauben höchstens 50).` : '';
     const actionText = res.updated ? 'in Garmin Connect aktualisiert' : 'an Garmin Connect gesendet';
     const msg = `✓ „${res.workoutName}“ ${actionText}${schedText}.${limitText}`;
     if (statusEl) statusEl.textContent = msg;
@@ -8382,6 +8544,7 @@ loadState();
 applyTextScale();
 renderToday();
 updateOnboarding();
+setupModals();
 setupNutSwipe();
 
 // Auto-save on page hide
