@@ -300,7 +300,18 @@ main { padding: 20px; }
 .exercise.done-collapsed { opacity: .6; border-color: var(--success); }
 .exercise.done-collapsed.open { opacity: 1; }
 .exercise.done-collapsed .exercise-target { color: var(--success); }
-.exercise, #globalTimer { scroll-margin-top: calc(var(--hdr-h, 90px) + 12px); }
+.exercise { scroll-margin-top: calc(var(--hdr-h, 90px) + var(--timer-h, 0px) + 12px); }
+.set-row input { scroll-margin-top: calc(var(--hdr-h, 90px) + var(--timer-h, 0px) + 12px); }
+/* Laufende Pause bleibt beim Scrollen immer sichtbar (oben unter dem Header bzw. unten über der Navigation) */
+#globalTimer {
+  position: sticky;
+  top: calc(var(--hdr-h, 90px) + 8px);
+  bottom: calc(76px + var(--safe-bottom) + 8px);
+  z-index: 50;
+  margin: 0 0 12px;
+  padding: 8px 14px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+}
 
 /* Supersatz-Block */
 .exercise.superset { border-color: var(--accent); }
@@ -2622,7 +2633,7 @@ const FOOD_DB = [
    STATE & STORAGE
    ================================================================= */
 const STORAGE_KEY = "ironlog_v1";
-const APP_VERSION = "v26";
+const APP_VERSION = "v27";
 window.APP_VERSION = APP_VERSION;
 
 /* --- FEEDBACK-KONFIGURATION ---------------------------------------
@@ -3419,17 +3430,54 @@ function exCuesNoteHtml(ex, note) {
   return cuesHtml +
     (note ? `<div class="note-display" id="noteDisp-${ex.id}"><svg class="ic"><use href="#ic-note"/></svg> ${note.replace(/</g,'&lt;')}</div>` : '');
 }
+/* ----- Vorschlagswerte (ausgegraut) -----
+   Reihenfolge: gleicher Satz der letzten Einheit → deren letzter vorhandener Satz →
+   vorheriger Satz von heute → Wdh-/Zeit-Vorgabe aus dem Plan. */
+function setSuggestion(ex, lastEx, sets, i, m) {
+  const k = METRICS[m].key;
+  const has = s => s && s[k] != null && s[k] !== '';
+  const hist = (lastEx && lastEx.sets) || [];
+  const src = has(hist[i]) ? hist[i]
+    : (hist.slice(0, i).reverse().find(has) || (sets || []).slice(0, i).reverse().find(has));
+  if (src) return String(src[k]);
+  if (m === 'reps' && ex.reps) return String(ex.reps).split(/[-–]/)[0].trim();
+  if (m === 'time_s') return String(holdSeconds(ex));
+  return '';
+}
+// Abhaken = "wie angezeigt gemacht": leere Felder übernehmen den ausgegrauten Wert.
+function adoptSetSuggestions(ex, setIdx) {
+  const { lastEx, sets } = exSetsState(ex);
+  const s = ex.sets[setIdx];
+  exMetrics(ex).forEach(m => {
+    const k = METRICS[m].key;
+    if (s[k] != null && s[k] !== '') return;
+    const num = setSuggestion(ex, lastEx, sets, setIdx, m).match(/\d+(?:[.,]\d+)?/);
+    if (!num) return;
+    s[k] = num[0].replace(',', '.');
+    // Feld mitziehen – commitSetInputs() liest später wieder aus dem DOM
+    const inp = document.querySelector(`.set-row[data-ex="${ex.id}"][data-set="${setIdx}"] input[data-field="${k}"]`);
+    if (inp) inp.value = s[k];
+  });
+}
+// Vorschläge der übrigen Sätze nachziehen, wenn sich ein Satz geändert hat
+function refreshSetSuggestions(ex) {
+  const { lastEx, sets } = exSetsState(ex);
+  document.querySelectorAll(`.set-row[data-ex="${ex.id}"]`).forEach(row => {
+    exMetrics(ex).forEach(m => {
+      const inp = row.querySelector(`input[data-field="${METRICS[m].key}"]`);
+      if (inp) inp.placeholder = setSuggestion(ex, lastEx, sets, parseInt(row.dataset.set, 10), m);
+    });
+  });
+}
 function exSetTableHtml(ex, sets, lastEx, isStd = true) {
   const mets = exMetrics(ex);
   const cols = `28px repeat(${mets.length},minmax(0,1fr)) 44px`;
   const manyCls = mets.length >= 3 ? ' cols-many' : '';
   const header = `<div class="set-header${manyCls}" style="grid-template-columns:${cols}"><div>Set</div>${mets.map(m => `<div>${METRICS[m].label}${METRICS[m].unit ? ` (${METRICS[m].unit})` : ''}</div>`).join('')}<div></div></div>`;
   const rows = sets.map((s,i) => {
-    const lastSet = lastEx?.sets?.[i];
     const inputs = mets.map(m => {
       const k = METRICS[m].key;
-      let ph = (lastSet && lastSet[k] != null && lastSet[k] !== '') ? lastSet[k] : '';
-      if (ph === '' && m === 'reps' && ex.reps) ph = String(ex.reps).split('-')[0];
+      const ph = setSuggestion(ex, lastEx, sets, i, m);
       return `<input type="number" step="${METRICS[m].step}" inputmode="${METRICS[m].mode}" data-field="${k}" aria-label="Satz ${i+1} ${METRICS[m].label}" placeholder="${escHtml(String(ph))}" value="${escHtml(String(s[k] ?? ''))}" oninput="updateSet('${ex.id}',${i},'${k}',this.value,this)" onchange="updateSet('${ex.id}',${i},'${k}',this.value,this)">`;
     }).join('');
     return `<div class="set-row${manyCls}" data-ex="${ex.id}" data-set="${i}" style="grid-template-columns:${cols}"><div class="set-num">${i+1}</div>${inputs}<button type="button" class="set-check ${s.done?'checked':''}" aria-pressed="${s.done?'true':'false'}" aria-label="Satz ${i+1} ${s.done?'als offen markieren':'abhaken'}" onclick="toggleSet('${ex.id}',${i},${ex.rest || 0})">${s.done?'✓':''}</button></div>`;
@@ -3503,7 +3551,7 @@ function exProgressionHint(ex, lastEx) {
 
 function exActionsHtml(ex, note, exIdx = -1, totalEx = 0) {
   const altHtml = ex.alt
-    ? `<button class="alt-chip" onclick="openExerciseModal('swap','${ex.id}',${escHtml(JSON.stringify(ex.alt))})">Alt: ${escHtml(ex.alt)}</button>`
+    ? `<button class="alt-chip" onclick="openExerciseModal('swap','${ex.id}',${escHtml(JSON.stringify(ex.alt))})">⇄ Ersatz: ${escHtml(ex.alt)}</button>`
     : '';
   const reorderHtml = (totalEx > 1 && exIdx >= 0)
     ? `<button type="button" class="btn-small btn-ghost" onclick="moveExercise('${ex.id}',-1)" ${exIdx <= 0 ? 'disabled' : ''} aria-label="Übung nach oben">↑</button>
@@ -3565,7 +3613,8 @@ function scrollToActive() {
   const raf = window.requestAnimationFrame || (fn => setTimeout(fn, 16));
   raf(() => {
     const gt = document.getElementById('globalTimer');
-    let target = (gt && gt.style.display !== 'none') ? gt : null;
+    // Der Timer selbst klebt immer im Bild – angesprungen wird die Übung direkt danach.
+    let target = (gt && gt.style.display !== 'none') ? gt.nextElementSibling : null;
     if (!target) {
       const id = firstUnfinishedUnitId();
       if (id) target = document.querySelector(`.exercise[data-exid="${id}"]`);
@@ -3845,6 +3894,7 @@ function updateSet(exId, setIdx, field, value, inputEl) {
   if (!ex || !ex.sets || !ex.sets[setIdx]) return;
   if (!hadActive || String(ex.sets[setIdx][field] ?? '') !== String(value ?? '')) {
     ex.sets[setIdx][field] = value;
+    refreshSetSuggestions(ex);
     saveState();
   }
   document.getElementById('finishWorkoutBtn').style.display = 'block';
@@ -4338,6 +4388,8 @@ function toggleSet(exId, setIdx, rest) {
   const wasDone = isWod ? false : isUnitDone(exId);
   const s = ex.sets[setIdx];
   s.done = !s.done;
+  if (s.done) adoptSetSuggestions(ex, setIdx);
+  refreshSetSuggestions(ex);
   saveState();
   const nowDone = isWod ? false : isUnitDone(exId);
 
@@ -4384,6 +4436,7 @@ function startTimer(exId, seconds, label) {
   timerExId = exId;
   timerTotal = seconds;
   repositionGlobalTimer(); // Timer folgt der gerade bearbeiteten Übung (auch wenn andere übersprungen wurden)
+  document.documentElement.style.setProperty('--timer-h', (gt.offsetHeight + 8) + 'px');
   // Label: "Pause läuft · <Übungsname>" (Kontext der gerade abgeschlossenen Übung)
   const exName = (state.activeWorkout?.exercises.find(e => e.id === exId) || {}).name;
   timerLabelText = (label || 'Pause läuft') + (exName ? ' · ' + exName : '');
@@ -4462,6 +4515,7 @@ function stopTimer() {
   timerExId = null;
   const gt = document.getElementById('globalTimer');
   if (gt) gt.style.display = 'none';
+  document.documentElement.style.setProperty('--timer-h', '0px');
 }
 
 /* =================================================================
@@ -5009,15 +5063,7 @@ function armKbAutoHide() {
   if (!sec || sec <= 0 || !state.activeWorkout || !kbInTrainingInput()) return;
   kbHideTimer = setTimeout(() => {
     if (kbInTrainingInput()) {
-      document.activeElement.blur();
-      // Nach dem Schließen der Tastatur den Pausen-Timer nach oben holen.
-      // Kleine Verzögerung, weil der Viewport nach dem Tastatur-Schließen erst resized.
-      setTimeout(() => {
-        const gt = document.getElementById('globalTimer');
-        if (gt && gt.style.display !== 'none' && gt.scrollIntoView) {
-          gt.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
-      }, 350);
+      document.activeElement.blur(); // Timer bleibt per position:sticky ohnehin sichtbar
     }
   }, sec * 1000);
 }
