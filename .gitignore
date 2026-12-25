@@ -7,3 +7,7 @@ dist/
 .dev.vars
 .env
 .venv/
+
+# persönliche App-Exporte
+ironlog-backup-*.json
+ironlog-training-*.csv
