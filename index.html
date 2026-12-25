@@ -288,6 +288,27 @@ main { padding: 20px; }
   margin-left: 10px;
 }
 .exercise-status.done { background: var(--success); color: #06281d; }
+/* Kleines "i": 44px Tippfläche, sichtbar nur der Kreis */
+.ex-info-btn {
+  flex: 0 0 44px; width: 44px; height: 44px; margin: -9px -8px -9px 0; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: none; border: 0; cursor: pointer;
+}
+.ex-info-btn span {
+  width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--accent); color: var(--accent);
+  display: flex; align-items: center; justify-content: center;
+  font-family: 'Sora', sans-serif; font-weight: 700; font-size: 14px; line-height: 1;
+}
+.ex-info-tiles { display: grid; gap: 8px; margin-bottom: 12px; }
+.ex-info-tile { background: var(--bg-inset); border-radius: 12px; padding: 10px 14px; }
+.ex-info-label { font-size: 12px; color: var(--text-dim); font-weight: 600; }
+.ex-info-val { font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 19px; color: var(--accent); }
+.ex-info-sub { font-size: 12px; color: var(--text-dim); }
+.ex-info-list { max-height: 32vh; overflow-y: auto; margin-bottom: 14px; }
+.ex-info-row { display: flex; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.ex-info-row.best .ex-info-sets { color: var(--accent); }
+.ex-info-date { flex: 0 0 auto; color: var(--text-dim); }
+.ex-info-sets { flex: 1; min-width: 0; text-align: right; }
 .exercise-body {
   display: none;
   padding: 0 18px 18px;
@@ -1736,6 +1757,15 @@ svg.ic{width:1.12em;height:1.12em;vertical-align:-0.16em;flex-shrink:0;}
   </div>
 </div>
 
+<!-- EXERCISE INFO MODAL -->
+<div class="modal-bg" id="exInfoModal">
+  <div class="modal">
+    <div class="modal-title" id="exInfoTitle">Bestwerte</div>
+    <div id="exInfoBody"></div>
+    <button class="btn btn-secondary" onclick="closeExerciseInfo()">Schließen</button>
+  </div>
+</div>
+
 <!-- NOTES MODAL -->
 <div class="modal-bg" id="notesModal">
   <div class="modal">
@@ -3068,12 +3098,14 @@ function deloadAnalysis() {
   if (avgRating > 2.5) return null; // fühlt sich nicht überwiegend schwer an
   // Leistungs-Trend: e1RM pro Übungsname (bester Satz je Session), Least-Squares-Steigung
   const series = {};
+  const labels = exerciseLabels();
   sessions.forEach(s => {
     const t = new Date(s.date + 'T12:00:00').getTime();
     (s.exercises || []).forEach(ex => {
       let best = 0;
       (ex.sets || []).forEach(st => { if (st.w > 0 && st.r > 0) best = Math.max(best, estimate1RM(st.w, st.r)); });
-      if (best > 0) (series[ex.name] = series[ex.name] || []).push({ t, y: best });
+      const k = labels.get(exerciseKey(historyExName(ex))) || historyExName(ex);
+      if (best > 0) (series[k] = series[k] || []).push({ t, y: best });
     });
   });
   const mains = Object.entries(series).filter(([, a]) => a.length >= 4)
@@ -3391,35 +3423,202 @@ function exTargetLine(ex) {
   return `${count} × ${labels}${ex.rest ? ` · ${ex.rest}s Pause` : ''}`;
 }
 
+/* ----- Gleiche Übung, anderer Name -----
+   Pläne benennen dieselbe Übung unterschiedlich ("Bankdrücken" / "Bankdrücken Langhantel").
+   exerciseKey() liefert dafür einen gemeinsamen Schlüssel. Bewusst streng: nur echte
+   Synonyme, keine bloß ähnlichen Übungen (der Garmin-Katalog ist dafür zu grob).
+   Gespeicherte Daten werden nie verändert. Erster Name je Zeile = Schlüssel. */
+const EXERCISE_SYNONYMS = [
+  ['Bankdrücken Langhantel', 'Bankdrücken', 'Flachbankdrücken', 'Bench Press', 'Barbell Bench Press'],
+  ['Schrägbankdrücken Langhantel', 'Schrägbank Langhantel', 'Incline Barbell Bench Press'],
+  ['Kurzhantel Schrägbank', 'Schrägbankdrücken Kurzhantel', 'Schrägbank-Kurzhanteldrücken', 'Incline Dumbbell Bench Press', 'Incline Dumbbell Press'],
+  ['Bankdrücken Kurzhantel', 'Kurzhanteldrücken Flachbank', 'Dumbbell Bench Press'],
+  ['Brustpresse Maschine', 'Brustpresse', 'Brust-Maschine', 'Maschinen-Brustpresse', 'Chest Press', 'Chest Press Machine'],
+  ['Klimmzüge', 'Klimmzug', 'Pull-ups', 'Pull-up'],
+  ['Latzug breit', 'Latzug', 'Latziehen', 'Latziehen breit', 'Lat Pulldown', 'Lat-Pulldown breit'],
+  ['Latzug eng', 'Lat-Pulldown eng (V-Griff)', 'Lat-Pulldown eng', 'Latzug V-Griff', 'Latzug eng (V-Griff)'],
+  ['Rudern T-Bar', 'Rudern T-Bar oder LH', 'T-Bar Row'],
+  ['Langhantelrudern (Pendlay)', 'Pendlay Row', 'Pendlay Rudern'],
+  ['Langhantelrudern', 'Vorgebeugtes Langhantelrudern', 'Langhantelrudern vorgebeugt', 'Barbell Row'],
+  ['Kabelrudern sitzend', 'Sitzendes Kabelrudern', 'Kabelrudern', 'Kabelrudern eng', 'Seated Cable Row'],
+  ['Brustgestütztes Rudern', 'Chest-supported Row', 'Rudern brustgestützt'],
+  ['Kurzhantelrudern', 'Dumbbell Row'],
+  ['Face Pulls', 'Face Pull'],
+  ['Reverse Fly Maschine', 'Reverse Butterfly', 'Reverse Butterfly Maschine', 'Reverse Pec Deck'],
+  ['Schulterdrücken Kurzhantel', 'Kurzhantel-Schulterdrücken sitzend', 'Schulterdrücken Kurzhantel sitzend', 'Dumbbell Shoulder Press'],
+  ['Schulterdrücken Langhantel', 'Overhead Press', 'Schulterdrücken (Overhead Press)', 'Military Press', 'OHP'],
+  ['Schulterdrücken Maschine', 'Schulterpresse', 'Schulterpresse Maschine', 'Shoulder Press Machine'],
+  ['Seitheben Kurzhantel', 'Seitheben', 'Lateral Raise', 'Dumbbell Lateral Raise'],
+  ['Seitheben Kabel', 'Cable Lateral Raise'],
+  ['Bizeps Curl Langhantel', 'Bizepscurls Langhantel', 'Langhantel Curl', 'Langhantelcurls', 'Barbell Curl'],
+  ['Bizeps Curl Kurzhantel', 'Bizepscurls Kurzhantel', 'Kurzhantel Curl', 'Kurzhantelcurls', 'Dumbbell Curl'],
+  ['Bizeps Curl Kabel', 'Bizepscurls Kabel', 'Kabelcurls', 'Cable Curl'],
+  ['Hammer Curl', 'Hammer Curls', 'Hammercurls'],
+  ['Trizeps Pushdown', 'Trizepsdrücken Kabel', 'Pushdown', 'Trizeps Pushdown Kabel', 'Triceps Pushdown'],
+  ['Überkopf-Kabelextension', 'Überkopf-Trizeps Kabel', 'Overhead Cable Extension'],
+  ['French Press', 'Skullcrusher', 'Skull Crushers', 'Stirndrücken'],
+  ['Kniebeugen Langhantel', 'Kniebeuge Langhantel', 'Kniebeuge', 'Kniebeugen', 'Kniebeuge (Backsquat)', 'Back Squat', 'Barbell Squat'],
+  ['Frontkniebeuge', 'Frontkniebeugen', 'Front Squat'],
+  ['Hackenschmidt-Kniebeuge', 'Hackenschmidt-Kniebeugen', 'Hackenschmidt', 'Hack Squat'],
+  ['Beinpresse', 'Leg Press'],
+  ['Beinstrecker', 'Beinstrecker Maschine', 'Leg Extension', 'Leg Extensions'],
+  ['Beinbeuger liegend', 'Lying Leg Curl'],
+  ['Beinbeuger sitzend', 'Seated Leg Curl'],
+  ['Rumänisches Kreuzheben', 'Rumänisches Kreuzheben Langhantel', 'Romanian Deadlift', 'RDL'],
+  ['Kreuzheben konventionell', 'Kreuzheben', 'Kreuzheben Langhantel', 'Deadlift'],
+  ['Hip Thrust Langhantel', 'Hip Thrust', 'Hip Thrusts', 'Barbell Hip Thrust'],
+  ['Walking Lunges', 'Walking Lunge', 'Ausfallschritte (Walking Lunges)'],
+  ['Wadenheben stehend', 'Standing Calf Raise'],
+  ['Wadenheben sitzend', 'Seated Calf Raise'],
+  ['Hängendes Beinheben', 'Hanging Leg Raise', 'Hanging Leg Raises'],
+  ['Hängendes Knieheben', 'Hanging Knee Raise', 'Hanging Knee Raises'],
+  ['Cable Crunch', 'Cable Crunches', 'Crunches Kabel'],
+  ['Plank', 'Unterarmstütz'],
+  ['Liegestütze', 'Push-ups', 'Push-up'],
+  ['Kettlebell Swings', 'Kettlebell Swing', 'KB Swings']
+];
+// Schreibweise vereinheitlichen: Reihenfolge, Satzzeichen, "LH"/"Langhantel", Füllwörter
+function exerciseTokens(name) {
+  const skip = new Set(['mit', 'am', 'an', 'im', 'auf', 'der', 'die', 'dem', 'den']);
+  const words = String(name || '').toLocaleLowerCase('de')
+    .replace(/langhanteln?/g, ' lh ').replace(/kurzhanteln?/g, ' kh ').replace(/kabelzug/g, 'kabel')
+    .replace(/[^a-z0-9äöüß]+/g, ' ').trim().split(' ')
+    .filter(w => w && !skip.has(w));
+  return [...new Set(words)].sort().join(' ');
+}
+const EXERCISE_KEY_MAP = new Map();
+EXERCISE_SYNONYMS.forEach(group => {
+  const key = exerciseTokens(group[0]);
+  group.forEach(n => EXERCISE_KEY_MAP.set(exerciseTokens(n), key));
+});
+const exerciseKeyCache = new Map();
+function exerciseKey(name) {
+  const n = String(name || '');
+  if (!exerciseKeyCache.has(n)) {
+    const t = exerciseTokens(n);
+    exerciseKeyCache.set(n, EXERCISE_KEY_MAP.get(t) || t);
+  }
+  return exerciseKeyCache.get(n);
+}
+function historyExName(ex) { return (ex.name || getExerciseName(ex.id, ex.id) || '').trim(); }
+function historyByDate() {
+  return (state.workoutHistory || []).slice()
+    .sort((a, b) => a.date === b.date ? (a.timestamp || 0) - (b.timestamp || 0) : (a.date < b.date ? -1 : 1));
+}
+// Schlüssel -> zuletzt verwendeter Name (Anzeige in Statistik und Prompt)
+function exerciseLabels() {
+  const labels = new Map();
+  historyByDate().forEach(w => (w.exercises || []).forEach(ex => {
+    const nm = historyExName(ex);
+    if (nm && (ex.sets || []).length) labels.set(exerciseKey(nm), nm);
+  }));
+  return labels;
+}
+// Vergleichswert eines Satzes: e1RM, sonst Zeit / Wdh. / Distanz / Watt
+function setScore(s) {
+  if (s.w != null && s.w > 0) return s.w * (1 + (s.r || 1) / 30);
+  if (s.time_s != null) return s.time_s;
+  if (s.r != null) return s.r;
+  if (s.dist_km != null) return s.dist_km * 1000;
+  if (s.dist_m != null) return s.dist_m;
+  if (s.time != null) return s.time;
+  if (s.watt != null) return s.watt;
+  return 0;
+}
+// Alle Einheiten einer Übung über alle Pläne, älteste zuerst
+function exerciseSessions(name) {
+  const key = exerciseKey(name);
+  const out = [];
+  if (!key) return out;
+  historyByDate().forEach(w => (w.exercises || []).forEach(ex => {
+    const nm = historyExName(ex);
+    if (!(ex.sets || []).length || exerciseKey(nm) !== key) return;
+    const best = ex.sets.reduce((a, s) => (!a || setScore(s) > setScore(a)) ? s : a, null);
+    out.push({ date: w.date, name: nm, sets: ex.sets, best });
+  }));
+  return out;
+}
+function exerciseRecords(sessions) {
+  let heaviest = null, strongest = null;
+  sessions.forEach(x => x.sets.forEach(s => {
+    if (s.w > 0 && (!heaviest || s.w > heaviest.s.w || (s.w === heaviest.s.w && (s.r || 0) > (heaviest.s.r || 0)))) heaviest = { s, date: x.date };
+    if (!strongest || setScore(s) > setScore(strongest.s)) strongest = { s, date: x.date };
+  }));
+  return { heaviest, strongest };
+}
+
+/* ----- Info-Fenster: Bestwerte & Verlauf einer Übung ----- */
+function exInfoBtnHtml(ex) {
+  if (!exerciseSessions(ex.name).length) return '';
+  return `<button type="button" class="ex-info-btn" aria-label="Bestwerte und Verlauf" onclick="event.stopPropagation(); openExerciseInfo('${ex.id}')"><span>i</span></button>`;
+}
+function openExerciseInfo(exId) {
+  const dayIdx = state.activeWorkout ? state.activeWorkout.dayIdx : state.currentDayIdx;
+  const ex = getSessionExercises(dayIdx).find(e => e.id === exId);
+  if (!ex) return;
+  const sessions = exerciseSessions(ex.name);
+  if (!sessions.length) return;
+  const { heaviest, strongest } = exerciseRecords(sessions);
+  const last = sessions[sessions.length - 1];
+  const tile = (label, s, date, sub) => `<div class="ex-info-tile">
+      <div class="ex-info-label">${label}</div>
+      <div class="ex-info-val">${escHtml(fmtBestSet(s))}</div>
+      <div class="ex-info-sub">${fmtDate(date)}${sub ? ' · ' + sub : ''}</div>
+    </div>`;
+  const tiles = [];
+  if (heaviest) tiles.push(tile('Höchstes Gewicht', heaviest.s, heaviest.date));
+  // Stärkster Satz nur zeigen, wenn er etwas anderes aussagt als das höchste Gewicht
+  if (!heaviest || strongest.s !== heaviest.s) {
+    tiles.push(tile(heaviest ? 'Stärkster Satz' : 'Bestwert', strongest.s, strongest.date,
+      strongest.s.w > 0 && strongest.s.r ? `≈ ${estimate1RM(strongest.s.w, strongest.s.r)} kg 1RM` : ''));
+  }
+  tiles.push(tile('Zuletzt', last.best, last.date));
+  const others = [...new Set(sessions.map(x => x.name))].filter(n => n !== ex.name);
+  document.getElementById('exInfoTitle').textContent = ex.name;
+  document.getElementById('exInfoBody').innerHTML = `
+    <div class="ex-info-tiles">${tiles.join('')}</div>
+    ${others.length ? `<div class="ex-info-sub" style="margin-bottom:12px;">Zusammengefasst mit: ${others.map(escHtml).join(', ')}</div>` : ''}
+    <div class="ex-info-label" style="margin-bottom:4px;">Verlauf · ${sessions.length} ${sessions.length === 1 ? 'Einheit' : 'Einheiten'}</div>
+    <div class="ex-info-list">${sessions.slice().reverse().map(x => `
+      <div class="ex-info-row${x.sets.includes(strongest.s) ? ' best' : ''}">
+        <span class="ex-info-date">${fmtDate(x.date)}</span>
+        <span class="ex-info-sets">${x.sets.map(s => escHtml(fmtHistSet(s))).join(' · ')}</span>
+      </div>`).join('')}</div>`;
+  document.getElementById('exInfoModal').classList.add('active');
+}
+function closeExerciseInfo() { document.getElementById('exInfoModal').classList.remove('active'); }
+
+/* ----- Bisherige Übungen für die KI-Prompts ----- */
+function knownExercisesBlock() {
+  const rows = [...exerciseLabels().values()]
+    .filter(n => !/superset/i.test(n))
+    .map(n => ({ n, ses: exerciseSessions(n) }))
+    .sort((a, b) => b.ses.length - a.ses.length)
+    .slice(0, 50)
+    .map(({ n, ses }) => {
+      const { heaviest, strongest } = exerciseRecords(ses);
+      const last = ses[ses.length - 1];
+      return `- ${n}: zuletzt ${fmtBestSet(last.best)} (${last.date}), Bestwert ${fmtBestSet((heaviest || strongest).s)}`;
+    });
+  return rows.length ? `MEINE BISHERIGEN ÜBUNGEN (Name: letzter bester Satz, Bestwert):\n${rows.join('\n')}\n\n` : '';
+}
+function exerciseNamingRules(hasKnown) {
+  return `ÜBUNGSNAMEN — wichtig, weil die App darüber Gewichte und Wiederholungen früherer Pläne zuordnet:
+${hasKnown ? `- Planst du eine Übung aus meiner Liste ein (auch wenn du sie sonst anders nennst), übernimm den Namen in "name" und "alt" EXAKT, Zeichen für Zeichen.
+- Bevorzuge Übungen aus meiner Liste, wenn sie zum Ziel passen. Neue Übungen sind erlaubt, wenn sie sinnvoller sind.
+` : ''}- ${hasKnown ? 'Neue Übungen: ' : ''}kurzer, gängiger deutscher Name mit Gerät (z.B. "Schulterdrücken Kurzhantel"), ohne Zusätze wie Tempo, Sätze oder Hinweise; die gehören in "cues".
+- "name" und "alt" enthalten immer genau EINE Übung${hasKnown ? '. Namen, die nicht aus meiner Liste stammen, enthalten' : ';'} kein "oder" und kein "/".`;
+}
+
 function exSetsState(ex, plan) {
   // Referenz pro Übung: jüngstes Workout suchen, das DIESE Übung tatsächlich enthält
   // (sonst „verdecken" Teil-Workouts die Referenz aus früheren vollständigen Sessions).
-  // Primär per id, als Fallback per Name (falls ein Plan neu importiert wurde oder Übung getauscht wurde).
+  // Per id oder als gleiche Übung unter anderem Namen (neuer Plan, Tausch, Import).
   let lastEx = null;
-  for (let i = state.workoutHistory.length - 1; i >= 0; i--) {
-    const w = state.workoutHistory[i];
-    const cand = (w.exercises || []).find(e => e.id === ex.id);
-    if (cand && cand.sets && cand.sets.length) { lastEx = cand; break; }
-  }
-  if (!lastEx) {
-    const norm = String(ex.name || '').trim().toLocaleLowerCase('de');
-    const canonical = window.GarminCatalog ? GarminCatalog.findByName(ex.name)?.name : null;
-    const canonicalNorm = canonical ? canonical.trim().toLocaleLowerCase('de') : null;
-    for (let i = state.workoutHistory.length - 1; i >= 0; i--) {
-      const w = state.workoutHistory[i];
-      const cand = (w.exercises || []).find(e => {
-        if (!e.name) return false;
-        const eNorm = String(e.name).trim().toLocaleLowerCase('de');
-        if (eNorm === norm) return true;
-        if (canonicalNorm) {
-          if (eNorm === canonicalNorm) return true;
-          const eCanon = window.GarminCatalog ? GarminCatalog.findByName(e.name)?.name : null;
-          if (eCanon && eCanon.trim().toLocaleLowerCase('de') === canonicalNorm) return true;
-        }
-        return false;
-      });
-      if (cand && cand.sets && cand.sets.length) { lastEx = cand; break; }
-    }
+  const key = exerciseKey(ex.name);
+  for (let i = state.workoutHistory.length - 1; i >= 0 && !lastEx; i--) {
+    const exs = (state.workoutHistory[i].exercises || []).filter(e => e.sets && e.sets.length);
+    lastEx = exs.find(e => e.id === ex.id) || (key && exs.find(e => exerciseKey(historyExName(e)) === key)) || null;
   }
   const activeEx = state.activeWorkout?.exercises.find(e => e.id === ex.id);
   const sets = activeEx?.sets || (Array.isArray(ex.sets) ? ex.sets : Array.from({length: exSetCount(ex)}, () => emptySet(ex)));
@@ -3780,6 +3979,7 @@ function renderTraining() {
           <div class="exercise-name">${escHtml(ex.name)}${modBadge}</div>
           <div class="exercise-target">${collapsed ? exDoneSummary(ex, sets) : exTargetLine(ex)}</div>
         </div>
+        ${exInfoBtnHtml(ex)}
         <div class="exercise-status ${allDone && state.activeWorkout ? 'done' : ''}" id="exStatus-${ex.id}">${allDone && state.activeWorkout ? '✓' : `${sets.filter(s=>s.done).length}/${totalSets}`}</div>
       </div>
       <div class="exercise-body">
@@ -3812,6 +4012,7 @@ function renderTraining() {
               <div class="exercise-name" style="font-size:15px;"><span class="ss-tag">${grp}${mi+1}</span>${escHtml(ex.name)}${modBadge}</div>
               <div class="exercise-target">${exTargetLine(ex)}</div>
             </div>
+            ${exInfoBtnHtml(ex)}
             <div class="exercise-status ${mAll ? 'done' : ''}" id="exStatus-${ex.id}">${mAll ? '✓' : `${mDone}/${mTotal}`}</div>
           </div>
           ${exCuesNoteHtml(ex, note)}
@@ -5462,6 +5663,8 @@ Beide Pläne mit gleicher Tagesanzahl/Struktur. Wrapper-Format:
   if (showCardio) tl.push(`- Kardio: ${cardio}`);
   const trainingBlock = tl.join('\n') + extra + (special ? `\n- Besonderheiten: ${special}` : '');
 
+  const known = knownExercisesBlock();
+
   return `Erstelle mir einen Trainingsplan UND passende Ernährungsvorschläge.
 
 TRAINING:
@@ -5470,6 +5673,8 @@ ${trainingBlock}
 ERNÄHRUNG — richte die Mahlzeiten an diesen Zielwerten aus:
 ${nutritionTargets}${nutPrefs}
 - Lebensmittel alltagstauglich, deutsch, mit Mengenangaben.
+
+${known}${exerciseNamingRules(!!known)}
 
 Gib NUR gültiges JSON in genau diesem Format aus (keine Erklärung, kein Text drumherum)
 und stelle die Ausgabe ZUSÄTZLICH als herunterladbare .json-Datei bereit:
@@ -5943,7 +6148,7 @@ function suggestKcalAdjustment() {
 }
 function fmtBestSet(b) {
   if (!b) return '–';
-  if (b.w != null) return `${b.w} kg × ${b.r ?? '?'}`;
+  if (b.w > 0) return `${b.w} kg × ${b.r ?? '?'}`;
   if (b.time_s != null) return `${b.time_s} s`;
   if (b.r != null) return `${b.r} Wdh.`;
   if (b.dist_km != null) return `${b.dist_km} km`;
@@ -5954,8 +6159,9 @@ function fmtBestSet(b) {
 function buildRefineSummary() {
   const hist = (state.workoutHistory || []).slice().sort((a,b) => a.date < b.date ? -1 : 1);
   const byEx = {};
+  const labels = exerciseLabels();
   hist.forEach(w => (w.exercises || []).forEach(ex => {
-    const key = ex.name || ex.id;
+    const key = labels.get(exerciseKey(historyExName(ex))) || historyExName(ex);
     let best = null, bestScore = -1;
     (ex.sets || []).forEach(s => {
       let score = 0;
@@ -6017,6 +6223,9 @@ AUFGABE:
 - Trage konkrete Richtwerte ins "target" jeder Übung ein (z.B. "3×8 @ 72,5 kg", "Plank 3×60 s").
 - Optimiere den "mealPlan" zur kcal-Vorgabe, Protein priorisieren.
 - Sei konservativ; erkläre jede Änderung kurz.
+
+${exerciseNamingRules(!!summary)}
+- Übungen, die im Plan bleiben, behalten ihren bisherigen Namen.
 
 AUSGABE: Gib denselben Plan im IRON.LOG-Importformat als JSON zurück (Struktur wie unten), inklusive "meta" und einem zusätzlichen Feld "changes" (Liste kurzer Klartext-Begründungen). Gib nur das JSON aus, sonst nichts.
 
@@ -7479,10 +7688,10 @@ function renderWeeklyReport() {
   const vT = Math.round(vol(wThis)), vP = Math.round(vol(wPrev));
   const dv = vP > 0 ? Math.round((vT - vP) / vP * 100) : null;
   // PRs der Woche: Übung, deren bestes e1RM der letzten 7 Tage = Alltime-Best ist
-  const best = {}, weekBest = {};
+  const best = {}, weekBest = {}, labels = exerciseLabels();
   state.workoutHistory.forEach(w => (w.exercises || []).forEach(ex => (ex.sets || []).forEach(s => {
     if (!s.w || !s.r) return;
-    const e = estimate1RM(s.w, s.r), k = ex.name || ex.id;
+    const e = estimate1RM(s.w, s.r), k = labels.get(exerciseKey(historyExName(ex))) || historyExName(ex);
     if (!best[k] || e > best[k]) best[k] = e;
     if (inRange(w.date, 6, 0) && (!weekBest[k] || e > weekBest[k])) weekBest[k] = e;
   })));
@@ -7551,24 +7760,25 @@ function renderProgress() {
     ctx.fillText('Noch keine Trainings absolviert', 200, 100);
   }
 
-  // Strength selector — nach Übungsname (planübergreifend zusammengeführt)
+  // Strength selector — gleiche Übung über alle Pläne und Schreibweisen zusammengeführt
   const sel = document.getElementById('strengthExercise');
-  const seen = new Map(); // name -> name
+  const labels = exerciseLabels();
+  const seen = new Map(); // exerciseKey -> zuletzt verwendeter Name
   state.workoutHistory.forEach(w => w.exercises.forEach(e => {
     const hasStrength = e.sets.some(s => s.w != null && s.r != null);
-    const nm = (e.name || getExerciseName(e.id, e.id) || '').trim();
-    if (hasStrength && nm && !seen.has(nm)) seen.set(nm, nm);
+    const nm = historyExName(e), key = exerciseKey(nm);
+    if (hasStrength && nm && !seen.has(key)) seen.set(key, labels.get(key) || nm);
   }));
-  const allEx = [...seen.keys()];
-  sel.innerHTML = allEx.map(nm => `<option value="${nm.replace(/"/g,'&quot;')}">${nm}</option>`).join('')
+  const allEx = [...seen.values()];
+  sel.innerHTML = allEx.map(nm => `<option value="${escHtml(nm)}">${escHtml(nm)}</option>`).join('')
     || '<option>Keine Daten</option>';
   if (allEx.length > 0) renderStrengthChart();
 
-  // PRs (nach Übungsname zusammengeführt)
+  // PRs (gleiche Übung zusammengeführt)
   const prs = {};
   state.workoutHistory.forEach(w => {
     w.exercises.forEach(ex => {
-      const nm = (ex.name || getExerciseName(ex.id, ex.id) || '').trim();
+      const raw = historyExName(ex), nm = labels.get(exerciseKey(raw)) || raw;
       ex.sets.forEach(s => {
         if (s.w == null || s.r == null) return;
         const e1 = estimate1RM(s.w, s.r);
@@ -7609,12 +7819,12 @@ function renderProgress() {
 }
 
 function renderStrengthChart() {
-  const exName = document.getElementById('strengthExercise').value;
+  const exKey = exerciseKey(document.getElementById('strengthExercise').value);
   const data = [];
   state.workoutHistory.forEach(w => {
     let top = 0;
     w.exercises.forEach(ex => {
-      if ((ex.name || getExerciseName(ex.id, ex.id) || '').trim() !== exName) return;
+      if (exerciseKey(historyExName(ex)) !== exKey) return;
       ex.sets.forEach(s => {
         if (s.w != null && s.r != null) top = Math.max(top, estimate1RM(s.w, s.r));
       });
